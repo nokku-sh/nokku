@@ -25,7 +25,7 @@ require (
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/jackc/tern/v2 v2.4.3
 	github.com/mizuchilabs/inkan/license v0.4.0
-	github.com/mizuchilabs/kata v0.2.0
+	github.com/mizuchilabs/kata v0.2.1
 	github.com/moby/moby/api v1.57.0
 	github.com/pkg/sftp v1.13.12
 	github.com/scaleway/scaleway-sdk-go v1.39.0
