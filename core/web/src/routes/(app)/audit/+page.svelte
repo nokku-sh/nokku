@@ -133,7 +133,7 @@
 >
 	<li class="flex items-center gap-1.5">
 		<Lock class="size-3.5" />
-		Append-only, an event can't be changed or removed
+		Append-only, Nokku removes events only after retention
 	</li>
 	{#if logs.data?.retentionDays}
 		<li class="flex items-center gap-1.5">
