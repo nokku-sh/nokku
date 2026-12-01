@@ -1,6 +1,6 @@
 # Built by GoReleaser, which puts the binary for each platform in the build context. For a local build:
 #   CGO_ENABLED=0 go build -o nokkud ./cmd/nokkud && docker build --build-arg BINARY=nokkud -t nokkud:dev .
-FROM debian:13.7-slim
+FROM debian:13.8-slim
 
 ARG TARGETPLATFORM
 ARG BINARY=$TARGETPLATFORM/nokkud

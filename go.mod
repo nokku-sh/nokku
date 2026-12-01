@@ -27,8 +27,8 @@ require (
 	github.com/mizuchilabs/inkan/license v0.4.0
 	github.com/mizuchilabs/kata v0.2.1
 	github.com/moby/moby/api v1.57.0
-	github.com/pkg/sftp v1.13.12
-	github.com/scaleway/scaleway-sdk-go v1.40.0
+	github.com/pkg/sftp v1.13.13
+	github.com/scaleway/scaleway-sdk-go v1.40.1
 	github.com/scaleway/tink-go-scwkms v0.1.2
 	github.com/scim2/filter-parser/v2 v2.3.1
 	github.com/stretchr/testify v1.12.1
