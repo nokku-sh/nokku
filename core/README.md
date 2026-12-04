@@ -71,7 +71,7 @@ You need three things:
 docker compose -f compose.prod.yml up -d
 ```
 
-**Kubernetes.** There is no chart. Run one replica with the `Recreate` strategy, a volume or bucket for recordings, and a PostgreSQL of your own. Let only your ingress reach the core, see [Client addresses](#client-addresses).
+**Kubernetes.** There is no chart. Run one replica with the `Recreate` strategy, a volume or bucket for recordings, and a PostgreSQL of your own. For [a standby](#a-standby-core), run two with a readiness probe on `/healthz`. Keep `Recreate` then too: a new pod waits for the lock and isn't ready until the old one is gone, so a rolling update gets stuck. Let only your ingress reach the core, see [Client addresses](#client-addresses).
 
 **Binary.** Download it from the [releases page](https://github.com/nokku-sh/nokku/releases) and run it under something that restarts it, like systemd:
 
@@ -83,6 +83,16 @@ export NOKKU_TRUSTED_PROXIES=127.0.0.1   # the proxy on this machine
 ```
 
 The last line is for a proxy on the same machine. Without it every machine on the network may name the client, see [Client addresses](#client-addresses).
+
+### A standby core
+
+A second core waits for the first one to stop, then takes over. It doesn't listen while it waits. Give both:
+
+- the same PostgreSQL and the same settings, `NOKKU_SECRET` or `KMS_URI` included
+- the same recordings storage, a bucket or a shared folder
+- the same version
+
+Let the proxy send to both and check `/healthz`, so only the running core gets requests. A core whose host vanishes gives up its turn within about a minute. A takeover ends relayed sessions and browser terminals, and sign-ins in progress start over. Daemons reconnect on their own. Direct `ssh` keeps working through it.
 
 ### The reverse proxy
 
@@ -128,7 +138,7 @@ The web app shows these commands with a token when you enroll servers on the **S
 ## Before you go live
 
 - **Back up PostgreSQL, the recordings storage and `NOKKU_SECRET` together.** One is no use without the others. Losing the secret means losing the CA. With a KMS, its key takes the place of the secret.
-- **Run one instance.** The core keeps connections in memory. A restart ends browser terminals and relayed sessions. Direct `ssh` is untouched.
+- **Run one core**, or one and [a standby](#a-standby-core). The core keeps connections in memory. A restart ends browser terminals and relayed sessions. Direct `ssh` is untouched.
 - **Set up email**, or make sure everyone has a passkey or an identity provider.
 - **Watch `/healthz`.** It answers once the core is fully up.
 - **Pin the image version** and back up before an upgrade. A restore undoes every revoke made after the backup, so check access after one. See [Upgrade and restore](#upgrade-and-restore).
