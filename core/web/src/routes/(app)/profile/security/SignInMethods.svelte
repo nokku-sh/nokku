@@ -4,25 +4,22 @@
 	import { registerPasskey } from '#lib/api/passkey.js';
 	import { user } from '#lib/api/user.svelte.js';
 	import { OIDCIcon } from '#lib/assets/index.js';
-	import Section from '#lib/components/sheets/Section.svelte';
 	import { Badge } from '#lib/components/ext/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
-	import * as Item from '#lib/components/ui/item/index.js';
-	import { Rename } from '#lib/components/ui/rename/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import * as Tooltip from '#lib/components/ui/tooltip/index.js';
 	import type { OIDCIdentity } from '#lib/gen/nokku/v1/account_pb.js';
 	import { formatTs } from '#lib/utils.js';
 	import type { Timestamp } from '@bufbuild/protobuf/wkt';
-	import { KeyRound, Link, Mail, Plus, Trash, Unlink } from '@lucide/svelte';
+	import { KeyRound, Mail, Plus } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
 	import { confirm } from '#lib/hooks/index.js';
+	import PasskeysDialog from './PasskeysDialog.svelte';
 
 	const all = credentials.all();
 	const remove = credentials.remove();
-	const rename = credentials.rename();
 	const options = auth.options();
 	const me = user.self();
 
@@ -34,8 +31,8 @@
 	const magicLink = $derived(options.data?.magicLink ?? false);
 	const lastWay = $derived(!magicLink && passkeys.length + linked.length <= 1);
 
-	const usage = (added?: Timestamp, used?: Timestamp) =>
-		`Added ${formatTs(added, 'relative', 'a while ago')} · ${used ? `last used ${formatTs(used, 'relative')}` : 'not used yet'}`;
+	const lastUsed = (used?: Timestamp) =>
+		used ? `last used ${formatTs(used, 'relative')}` : 'not used yet';
 
 	const providerName = (c: OIDCIdentity) =>
 		options.data?.providers.find((p) => p.id === c.provider)?.name || c.provider;
@@ -45,6 +42,7 @@
 		(options.data?.providers ?? []).filter((p) => !linked.some((c) => c.provider === p.id))
 	);
 
+	let managing = $state(false);
 	let adding = $state(false);
 
 	async function addPasskey() {
@@ -73,157 +71,138 @@
 	}
 </script>
 
-{#snippet lastWayIn(disabled: boolean)}
-	{#if disabled}
-		<Tooltip.Content>Your only way in, add another method first.</Tooltip.Content>
-	{/if}
-{/snippet}
-
-<Card.Root id="sign-in">
-	<Card.Header>
-		<Card.Title>Ways to sign in</Card.Title>
-		<Card.Description>
-			{magicLink
-				? 'A link to your email always works. Passkeys are faster and phishing proof.'
-				: 'Keep at least two, so losing one device never locks you out.'}
-		</Card.Description>
-	</Card.Header>
-	<Card.Content class="flex flex-col divide-y">
-		<Section title="Passkeys" icon={KeyRound} count={passkeys.length}>
-			{#snippet action()}
-				<Button size="sm" variant="ghost" onclick={addPasskey} disabled={adding}>
+<section class="flex flex-col gap-3">
+	<h2 class="text-sm font-medium text-muted-foreground">Ways to sign in</h2>
+	<div class="grid grid-cols-[repeat(auto-fit,minmax(15rem,1fr))] gap-3">
+		<Card.Root>
+			<Card.Header>
+				<Card.Title class="flex items-center gap-2">
+					<KeyRound class="size-4 text-primary" />
+					Passkeys
+					{#if passkeys.length}<span class="text-muted-foreground">{passkeys.length}</span>{/if}
+				</Card.Title>
+				<Card.Action><Badge variant="success">Phishing proof</Badge></Card.Action>
+			</Card.Header>
+			<Card.Content class="flex flex-col gap-1 text-muted-foreground">
+				{#if all.isLoading}
+					<Skeleton class="h-5 w-full" />
+				{:else if passkeys.length}
+					{#each passkeys.slice(0, 3) as pk (pk.id)}
+						<p class="truncate">
+							<span class="text-foreground">{pk.label || 'Passkey'}</span> · {lastUsed(
+								pk.lastUsedAt
+							)}
+						</p>
+					{/each}
+					{#if passkeys.length > 3}<p>and {passkeys.length - 3} more</p>{/if}
+					{#if passkeys.length === 1}
+						<p class="mt-2 text-xs">
+							Add a second one on another device, so losing this one never locks you out.
+						</p>
+					{/if}
+				{:else}
+					<p>
+						No passkey yet. Use Touch ID, Windows Hello or a security key and skip the email link.
+					</p>
+				{/if}
+			</Card.Content>
+			<Card.Footer class="mt-auto min-h-11 gap-1 px-2 py-2">
+				{#if passkeys.length}
+					<Button size="sm" variant="ghost" onclick={() => (managing = true)}>Manage</Button>
+				{/if}
+				<Button size="sm" variant="ghost" class="ml-auto" onclick={addPasskey} disabled={adding}>
 					{#if adding}<Spinner data-icon="inline-start" />{:else}<Plus
 							data-icon="inline-start"
 						/>{/if}
 					Add passkey
 				</Button>
-			{/snippet}
-			{#if all.isLoading}
-				<Skeleton class="h-12 w-full" />
-			{:else if passkeys.length}
-				<Item.Group class="divide-y rounded-lg border">
-					{#each passkeys as pk (pk.id)}
-						<Item.Root size="sm" class="rounded-none">
-							<Item.Media variant="icon"><KeyRound /></Item.Media>
-							<Item.Content>
-								<Item.Title>
-									<Rename
-										this="span"
-										value={pk.label || 'Passkey'}
-										class="rounded-sm hover:bg-muted"
-										onSave={(label) => rename.mutate({ id: pk.id, label })}
-										validate={(v) => v.trim().length > 0}
-									/>
-								</Item.Title>
-								<Item.Description>{usage(pk.createdAt, pk.lastUsedAt)}</Item.Description>
-							</Item.Content>
-							<Item.Actions>
-								<Tooltip.Root>
-									<Tooltip.Trigger>
-										{#snippet child({ props })}
-											<span {...props}>
-												<Button
-													variant="ghost"
-													size="icon-sm"
-													aria-label={`Remove ${pk.label || 'passkey'}`}
-													disabled={lastWay}
-													onclick={() =>
-														confirm({
-															title: `Remove ${pk.label || 'this passkey'}?`,
-															description: 'You can no longer sign in with it.',
-															confirmText: 'Remove',
-															onConfirm: () => remove.mutateAsync({ id: pk.id })
-														})}
-												>
-													<Trash />
-												</Button>
-											</span>
-										{/snippet}
-									</Tooltip.Trigger>
-									{@render lastWayIn(lastWay)}
-								</Tooltip.Root>
-							</Item.Actions>
-						</Item.Root>
-					{/each}
-				</Item.Group>
-			{:else}
-				<p class="text-sm text-muted-foreground">
-					No passkey yet. Use Touch ID, Windows Hello or a security key and skip the email link.
-				</p>
-			{/if}
-		</Section>
-
-		{#if magicLink}
-			<Section title="Email link" icon={Mail}>
-				<p class="text-sm text-muted-foreground">
-					A sign-in link can always be sent to your address. Keep that inbox safe.
-				</p>
-			</Section>
-		{/if}
+			</Card.Footer>
+		</Card.Root>
 
 		{#if linked.length || linkable.length || scim}
-			<Section title="Single sign-on" icon={Link} count={linked.length}>
-				{#snippet action()}
-					{#each linkable as p (p.id)}
-						<Button
-							size="sm"
-							variant="ghost"
-							href={`/oidc/link?provider=${encodeURIComponent(p.id)}&return_to=/profile/security`}
-							data-sveltekit-reload
-						>
-							<OIDCIcon data-icon="inline-start" />
-							Link {p.name || p.id}
-						</Button>
+			<Card.Root>
+				<Card.Header>
+					<Card.Title class="flex items-center gap-2">
+						<OIDCIcon class="size-4 text-muted-foreground" />
+						Single sign-on
+					</Card.Title>
+					{#if scim}<Card.Action><Badge variant="muted">SCIM</Badge></Card.Action>{/if}
+				</Card.Header>
+				<Card.Content class="flex flex-col gap-1 text-muted-foreground">
+					{#each linked as a (a.id)}
+						<p class="truncate">
+							<span class="text-foreground">{providerName(a)}</span> · {lastUsed(a.lastUsedAt)}
+						</p>
+					{:else}
+						<p>
+							{scim
+								? 'Your account is managed by your identity provider.'
+								: 'Sign in through your identity provider once and it shows up here.'}
+						</p>
 					{/each}
-				{/snippet}
-				{#if linked.length}
-					<Item.Group class="divide-y rounded-lg border">
+				</Card.Content>
+				{#if linked.length || linkable.length}
+					<Card.Footer class="mt-auto min-h-11 flex-wrap gap-1 px-2 py-2">
 						{#each linked as a (a.id)}
-							<Item.Root size="sm" class="rounded-none">
-								<Item.Media variant="icon"><OIDCIcon /></Item.Media>
-								<Item.Content>
-									<Item.Title>{providerName(a)}</Item.Title>
-									<Item.Description>{usage(a.createdAt, a.lastUsedAt)}</Item.Description>
-								</Item.Content>
-								<Item.Actions>
-									<Tooltip.Root>
-										<Tooltip.Trigger>
-											{#snippet child({ props })}
-												<span {...props}>
-													<Button
-														variant="ghost"
-														size="icon-sm"
-														aria-label={`Unlink ${providerName(a)}`}
-														disabled={lastWay}
-														onclick={() =>
-															confirm({
-																title: `Unlink ${providerName(a)}?`,
-																description: 'You can link it again by signing in through it.',
-																confirmText: 'Unlink',
-																onConfirm: () => remove.mutateAsync({ id: a.id })
-															})}
-													>
-														<Unlink />
-													</Button>
-												</span>
-											{/snippet}
-										</Tooltip.Trigger>
-										{@render lastWayIn(lastWay)}
-									</Tooltip.Root>
-								</Item.Actions>
-							</Item.Root>
+							<Tooltip.Root>
+								<Tooltip.Trigger>
+									{#snippet child({ props })}
+										<span {...props}>
+											<Button
+												size="sm"
+												variant="ghost"
+												disabled={lastWay}
+												onclick={() =>
+													confirm({
+														title: `Unlink ${providerName(a)}?`,
+														description: 'You can link it again by signing in through it.',
+														confirmText: 'Unlink',
+														onConfirm: () => remove.mutateAsync({ id: a.id })
+													})}
+											>
+												Unlink {providerName(a)}
+											</Button>
+										</span>
+									{/snippet}
+								</Tooltip.Trigger>
+								{#if lastWay}
+									<Tooltip.Content>Your only way in, add another method first.</Tooltip.Content>
+								{/if}
+							</Tooltip.Root>
 						{/each}
-					</Item.Group>
-				{:else if scim}
-					<p class="flex items-center gap-2 text-sm text-muted-foreground">
-						<Badge variant="outline">SCIM</Badge> Your account is managed by your identity provider.
-					</p>
-				{:else}
-					<p class="text-sm text-muted-foreground">
-						Sign in through your identity provider once and it shows up here.
-					</p>
+						{#each linkable as p (p.id)}
+							<Button
+								size="sm"
+								variant="ghost"
+								href={`/oidc/link?provider=${encodeURIComponent(p.id)}&return_to=/profile/security`}
+								data-sveltekit-reload
+							>
+								Link {p.name || p.id}
+							</Button>
+						{/each}
+					</Card.Footer>
 				{/if}
-			</Section>
+			</Card.Root>
 		{/if}
-	</Card.Content>
-</Card.Root>
+
+		{#if magicLink}
+			<Card.Root>
+				<Card.Header>
+					<Card.Title class="flex items-center gap-2">
+						<Mail class="size-4 text-muted-foreground" />
+						Email link
+					</Card.Title>
+					<Card.Action><Badge variant="muted">Always on</Badge></Card.Action>
+				</Card.Header>
+				<Card.Content class="text-muted-foreground">
+					Your fallback. Keep that inbox safe.
+				</Card.Content>
+				<Card.Footer class="mt-auto min-h-11 py-2 text-xs text-muted-foreground">
+					Turned on for this workspace
+				</Card.Footer>
+			</Card.Root>
+		{/if}
+	</div>
+</section>
+
+<PasskeysDialog bind:open={managing} {adding} {lastWay} onadd={addPasskey} />
