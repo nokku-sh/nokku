@@ -625,7 +625,7 @@ AFTER
 UPDATE OF last_seen_at ON access_tokens FOR EACH ROW WHEN (NEW.service_account_id IS NOT NULL)
 EXECUTE FUNCTION note_service_account_used ();
 
--- A day after the longest certificate that host could still trust.
+-- A host back after up to a year offline still learns it was removed.
 CREATE FUNCTION expire_daemon_token () RETURNS TRIGGER AS $$
 BEGIN
   UPDATE access_tokens
