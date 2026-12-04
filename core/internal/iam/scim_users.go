@@ -1,6 +1,6 @@
 package iam
 
-// The primary emails entry wins over userName, Authentik puts a username there.
+// The primary emails entry wins over userName, some IdPs put a username there.
 // The IdP owns the address of accounts it made, but never an admin's.
 
 import (

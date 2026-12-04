@@ -26,10 +26,10 @@ import (
 	"github.com/nokku-sh/nokku/core/internal/iam"
 )
 
-// What compose.dev.yml sets up for Pocket ID.
+// What compose.dev.yml sets up for the IdP.
 const (
-	pocketID     = "http://localhost:1411"
-	pocketIDKey  = "dev-static-api-key"
+	idpURL       = "http://localhost:1411"
+	idpKey       = "dev-static-api-key"
 	providerID   = "pocket-id"
 	clientID     = "nokku"
 	clientSecret = "nokku-dev-secret" //nolint:gosec // dev only
@@ -123,12 +123,12 @@ func runIDP(ctx context.Context, _ *cli.Command) error {
 	if err != nil {
 		return err
 	}
-	// Pocket ID runs in Docker, the server on this machine.
+	// The IdP runs in Docker, the server on this machine.
 	scimURL := "http://host.docker.internal:" + ec.Port + "/scim/v2"
-	if err := setupPocketID(ctx, owner, iam.RedirectURI(ctx), scimURL, scimToken); err != nil {
-		return fmt.Errorf("pocket id: %w", err)
+	if err := setupIDP(ctx, owner, iam.RedirectURI(ctx), scimURL, scimToken); err != nil {
+		return fmt.Errorf("idp: %w", err)
 	}
-	fmt.Printf("%s signs in with Pocket ID at %s, SCIM sends its %d users now\n", ws.Name, pocketID, len(users))
+	fmt.Printf("%s signs in with Pocket ID at %s, SCIM sends its %d users now\n", ws.Name, idpURL, len(users))
 	return nil
 }
 
@@ -156,7 +156,7 @@ func seedIDP(ctx context.Context, q *db.Queries, keys *kms.Keyset, workspaceID s
 	_, err := q.GetSSOProvider(ctx, providerID)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
-		cfg, err := json.Marshal(iam.OIDCProvider{IssuerURL: pocketID, ClientID: clientID, ClientSecret: clientSecret})
+		cfg, err := json.Marshal(iam.OIDCProvider{IssuerURL: idpURL, ClientID: clientID, ClientSecret: clientSecret})
 		if err != nil {
 			return "", nil, err
 		}
@@ -224,7 +224,7 @@ func seedIDP(ctx context.Context, q *db.Queries, keys *kms.Keyset, workspaceID s
 		return "", nil, err
 	}
 
-	// Every run hands Pocket ID a new token, the one before is of no use.
+	// Every run hands the IdP a new token, the one before is of no use.
 	tokens, err := q.ListSCIMTokens(ctx)
 	if err != nil {
 		return "", nil, err
@@ -251,8 +251,8 @@ func seedIDP(ctx context.Context, q *db.Queries, keys *kms.Keyset, workspaceID s
 
 // An existing client only gets the new SCIM token. The first user takes the
 // owner's email and name, SCIM can't change the email or drop the owner.
-func setupPocketID(ctx context.Context, owner *db.User, redirectURI, scimURL, scimToken string) error {
-	exists, err := waitForPocketID(ctx)
+func setupIDP(ctx context.Context, owner *db.User, redirectURI, scimURL, scimToken string) error {
+	exists, err := waitForIDP(ctx)
 	if err != nil {
 		return err
 	}
@@ -262,7 +262,7 @@ func setupPocketID(ctx context.Context, owner *db.User, redirectURI, scimURL, sc
 	}
 
 	if exists {
-		if err := pocketIDCall(
+		if err := idpCall(
 			ctx,
 			http.MethodGet,
 			"/api/oidc/clients/"+clientID+"/scim-service-provider",
@@ -271,10 +271,10 @@ func setupPocketID(ctx context.Context, owner *db.User, redirectURI, scimURL, sc
 		); err != nil {
 			return err
 		}
-		if err := pocketIDCall(ctx, http.MethodPut, "/api/scim/service-provider/"+provider.ID, scim, nil); err != nil {
+		if err := idpCall(ctx, http.MethodPut, "/api/scim/service-provider/"+provider.ID, scim, nil); err != nil {
 			return err
 		}
-		return pocketIDCall(ctx, http.MethodPost, "/api/scim/service-provider/"+provider.ID+"/sync", nil, nil)
+		return idpCall(ctx, http.MethodPost, "/api/scim/service-provider/"+provider.ID+"/sync", nil, nil)
 	}
 
 	groupIDs := map[string]string{}
@@ -282,7 +282,7 @@ func setupPocketID(ctx context.Context, owner *db.User, redirectURI, scimURL, sc
 		var g struct {
 			ID string `json:"id"`
 		}
-		if err := pocketIDCall(ctx, http.MethodPost, "/api/user-groups",
+		if err := idpCall(ctx, http.MethodPost, "/api/user-groups",
 			map[string]string{"friendlyName": name, "name": name}, &g); err != nil {
 			return err
 		}
@@ -300,7 +300,7 @@ func setupPocketID(ctx context.Context, owner *db.User, redirectURI, scimURL, sc
 				u.first, u.last, display = owner.Name, "", owner.Name
 			}
 		}
-		if err := pocketIDCall(ctx, http.MethodPost, "/api/users", map[string]any{
+		if err := idpCall(ctx, http.MethodPost, "/api/users", map[string]any{
 			"id":            u.id,
 			"username":      fmt.Sprintf("user%d", i+1),
 			"email":         u.email,
@@ -316,7 +316,7 @@ func setupPocketID(ctx context.Context, owner *db.User, redirectURI, scimURL, sc
 		}
 	}
 	// Group-restricted, so SCIM leaves out the static API key's user.
-	if err := pocketIDCall(ctx, http.MethodPost, "/api/oidc/clients", map[string]any{
+	if err := idpCall(ctx, http.MethodPost, "/api/oidc/clients", map[string]any{
 		"id":                clientID,
 		"name":              "nokku",
 		"callbackURLs":      []string{redirectURI},
@@ -326,26 +326,26 @@ func setupPocketID(ctx context.Context, owner *db.User, redirectURI, scimURL, sc
 	}, nil); err != nil {
 		return err
 	}
-	if err := pocketIDCall(ctx, http.MethodPut, "/api/oidc/clients/"+clientID+"/allowed-user-groups",
+	if err := idpCall(ctx, http.MethodPut, "/api/oidc/clients/"+clientID+"/allowed-user-groups",
 		map[string]any{"userGroupIds": slices.Collect(maps.Values(groupIDs))}, nil); err != nil {
 		return err
 	}
-	if err := pocketIDCall(ctx, http.MethodPost, "/api/oidc/clients/"+clientID+"/secrets",
+	if err := idpCall(ctx, http.MethodPost, "/api/oidc/clients/"+clientID+"/secrets",
 		map[string]string{"secret": clientSecret}, nil); err != nil {
 		return err
 	}
-	if err := pocketIDCall(ctx, http.MethodPost, "/api/scim/service-provider", scim, &provider); err != nil {
+	if err := idpCall(ctx, http.MethodPost, "/api/scim/service-provider", scim, &provider); err != nil {
 		return err
 	}
-	return pocketIDCall(ctx, http.MethodPost, "/api/scim/service-provider/"+provider.ID+"/sync", nil, nil)
+	return idpCall(ctx, http.MethodPost, "/api/scim/service-provider/"+provider.ID+"/sync", nil, nil)
 }
 
-// waitForPocketID reports whether Pocket ID has the client yet.
-func waitForPocketID(ctx context.Context) (bool, error) {
+// waitForIDP reports whether the IdP has the client yet.
+func waitForIDP(ctx context.Context) (bool, error) {
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
 	for {
-		err := pocketIDCall(ctx, http.MethodGet, "/api/oidc/clients/"+clientID, nil, nil)
+		err := idpCall(ctx, http.MethodGet, "/api/oidc/clients/"+clientID, nil, nil)
 		if err == nil {
 			return true, nil
 		}
@@ -360,7 +360,7 @@ func waitForPocketID(ctx context.Context) (bool, error) {
 	}
 }
 
-func pocketIDCall(ctx context.Context, method, path string, body, out any) error {
+func idpCall(ctx context.Context, method, path string, body, out any) error {
 	var payload []byte
 	if body != nil {
 		var err error
@@ -368,11 +368,11 @@ func pocketIDCall(ctx context.Context, method, path string, body, out any) error
 			return err
 		}
 	}
-	req, err := http.NewRequestWithContext(ctx, method, pocketID+path, bytes.NewReader(payload))
+	req, err := http.NewRequestWithContext(ctx, method, idpURL+path, bytes.NewReader(payload))
 	if err != nil {
 		return err
 	}
-	req.Header.Set("X-Api-Key", pocketIDKey)
+	req.Header.Set("X-Api-Key", idpKey)
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {

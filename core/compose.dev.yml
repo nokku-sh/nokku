@@ -34,7 +34,7 @@ services:
       SMTP_HOST: mailpit
       SMTP_PORT: "1025"
       SMTP_FROM: pocket-id@nokku.test
-      # Ask for a code on the login page, it lands in Mailpit.
+      # Ask for a code on the login page, it comes by mail.
       EMAIL_ONE_TIME_ACCESS_AS_UNAUTHENTICATED_ENABLED: "true"
     volumes:
       - type: tmpfs

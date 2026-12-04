@@ -227,7 +227,7 @@ func (h *oidcFlow) verify(
 	if err != nil {
 		return nil, nil, err
 	}
-	// at_hash is optional in the code flow and Keycloak omits it.
+	// at_hash is optional in the code flow and some IdPs omit it.
 	if idToken.AccessTokenHash != "" {
 		if err := idToken.VerifyAccessToken(token.AccessToken); err != nil {
 			return nil, nil, err

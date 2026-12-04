@@ -1,8 +1,8 @@
 //go:build integration && smoke
 
 // Package smoke_test runs the real nokku, nk and nokkud against a throwaway
-// Postgres, Mailpit and daemon container. Every container, port and HOME is its
-// own, so the dev stack and the real ~/.ssh stay out of it.
+// Postgres, mail server and daemon container. Every container, port and HOME
+// is its own, so the dev stack and the real ~/.ssh stay out of it.
 package smoke_test
 
 import (
@@ -45,10 +45,9 @@ import (
 )
 
 const (
-	// compose.dev.yml runs the same version.
-	mailpitImage = "docker.io/axllent/mailpit:v1.31.6"
-	daemonImage  = "nokkud:smoke"
-	smokeLabel   = "sh.nokku.smoke=true"
+	mailImage   = "docker.io/axllent/mailpit:v1.31.6"
+	daemonImage = "nokkud:smoke"
+	smokeLabel  = "sh.nokku.smoke=true"
 
 	ownerEmail = "owner@smoke.test"
 	// The container enrolls under its hostname, dev is its one account.
@@ -176,7 +175,7 @@ func setUp(t *testing.T) *smoke {
 	// A new binary moves the tag, the image of the run before is left dangling.
 	run(t, exec.CommandContext(t.Context(), "docker", "image", "prune", "--force", "--filter", "label="+smokeLabel))
 
-	smtpHost, smtpPort := startMailpit(t)
+	smtpHost, smtpPort := startMailServer(t)
 	platform := startJobPlatform(t)
 	s := &smoke{
 		core:      startCore(t, bin, smtpHost, smtpPort, platform.certFile),
@@ -722,14 +721,14 @@ func stopAgent(socket string) {
 	_, _ = agent.NewClient(conn).Extension("shutdown@nokku.sh", nil)
 }
 
-// startMailpit returns the SMTP address of the relay the core sends mail to.
-func startMailpit(t *testing.T) (host, port string) {
-	c, err := testcontainers.Run(t.Context(), mailpitImage,
+// startMailServer returns the SMTP address of the relay the core sends mail to.
+func startMailServer(t *testing.T) (host, port string) {
+	c, err := testcontainers.Run(t.Context(), mailImage,
 		testcontainers.WithExposedPorts("1025/tcp"),
 		testcontainers.WithWaitStrategy(wait.ForListeningPort("1025/tcp")),
 	)
 	testcontainers.CleanupContainer(t, c)
-	require.NoError(t, err, "start mailpit")
+	require.NoError(t, err, "start the mail server")
 	endpoint, err := c.PortEndpoint(t.Context(), "1025/tcp", "")
 	require.NoError(t, err)
 	host, port, err = net.SplitHostPort(endpoint)

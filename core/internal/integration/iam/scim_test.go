@@ -346,7 +346,7 @@ func TestSCIMUserLifecycle(t *testing.T) {
 	assert.Nil(t, after.ScimExternalID, "the IdP link survived deprovisioning")
 }
 
-// Authentik sends the username as userName and the address in emails.
+// Some IdPs send the username as userName and the address in emails.
 func TestSCIMUserEmailComesFromEmails(t *testing.T) {
 	e := newTestEnv(t)
 	o := e.org(t)
@@ -673,8 +673,8 @@ func TestSCIMGroupPatchMembers(t *testing.T) {
 	assert.Empty(t, members(bare), "a bare remove left members")
 }
 
-// Pocket ID finds groups by externalId. One it can't find it recreates,
-// deletes.
+// Some IdPs find groups by externalId, and recreate and delete one they
+// can't find.
 func TestSCIMGroupKeepsExternalID(t *testing.T) {
 	e := newTestEnv(t)
 	o := e.org(t)

@@ -27,10 +27,9 @@ import (
 )
 
 // Pinned, a new upstream release must not fail the tests on its own.
-// compose.dev.yml runs the same versions.
 const (
 	postgresImage = "docker.io/postgres:18-alpine"
-	keycloakImage = "quay.io/keycloak/keycloak:26.8.0"
+	idpImage      = "quay.io/keycloak/keycloak:26.8.0"
 	vaultImage    = "docker.io/hashicorp/vault:2.1.2"
 	s3Image       = "docker.io/versity/versitygw:v1.11.0"
 
@@ -123,11 +122,11 @@ func pointEnvAt(ctx context.Context, c *testcontainers.DockerContainer) error {
 	return nil
 }
 
-// Keycloak starts a dev server for the test and returns its root URL. The admin
+// IDP starts an OIDC provider for the test and returns its root URL. The admin
 // is admin with the password admin.
-func Keycloak(t *testing.T) string {
+func IDP(t *testing.T) string {
 	t.Helper()
-	c, err := run(t.Context(), keycloakImage,
+	c, err := run(t.Context(), idpImage,
 		testcontainers.WithCmd("start-dev"),
 		testcontainers.WithEnv(map[string]string{
 			"KEYCLOAK_ADMIN":          "admin",
@@ -139,7 +138,7 @@ func Keycloak(t *testing.T) string {
 		),
 	)
 	testcontainers.CleanupContainer(t, c)
-	require.NoError(t, err, "start keycloak")
+	require.NoError(t, err, "start the idp")
 	root, err := c.PortEndpoint(t.Context(), "8080/tcp", "http")
 	require.NoError(t, err)
 	return root

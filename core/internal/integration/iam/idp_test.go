@@ -2,7 +2,7 @@
 
 package iam_test
 
-// End-to-end SSO against a real Keycloak, started for the test.
+// End-to-end SSO against a real IdP, started for the test.
 
 import (
 	"bytes"
@@ -29,30 +29,30 @@ import (
 )
 
 const (
-	keycloakRealm     = "nokku-test"
-	keycloakClientID  = "nokku-test"
-	keycloakClientSec = "nokku-test-exchange"
-	keycloakUsername  = "alice"
-	keycloakLogin     = "hunter2-test"
-	keycloakEmail     = "alice@example.com"
+	idpRealm     = "nokku-test"
+	idpClientID  = "nokku-test"
+	idpClientSec = "nokku-test-exchange"
+	idpUsername  = "alice"
+	idpLogin     = "hunter2-test"
+	idpEmail     = "alice@example.com"
 )
 
-var reKeycloakFormAction = regexp.MustCompile(`<form[^>]*action="([^"]+)"`)
+var reFormAction = regexp.MustCompile(`<form[^>]*action="([^"]+)"`)
 
-type keycloakBrowser struct {
+type idpBrowser struct {
 	c *http.Client
 }
 
-// startKeycloak returns the issuer of a fresh test realm.
-func startKeycloak(t *testing.T) string {
+// startIDP returns the issuer of a fresh test realm.
+func startIDP(t *testing.T) string {
 	t.Helper()
-	base := testenv.Keycloak(t) + "/realms/" + keycloakRealm
-	require.NoError(t, keycloakSetupRealm(base), "set up keycloak realm")
+	base := testenv.IDP(t) + "/realms/" + idpRealm
+	require.NoError(t, idpSetupRealm(base), "set up the idp realm")
 	return base
 }
 
-func keycloakSetupRealm(realmBase string) error {
-	root := strings.TrimSuffix(realmBase, "/realms/"+keycloakRealm)
+func idpSetupRealm(realmBase string) error {
+	root := strings.TrimSuffix(realmBase, "/realms/"+idpRealm)
 
 	tokResp, err := http.PostForm(root+"/realms/master/protocol/openid-connect/token", url.Values{
 		"grant_type": {"password"},
@@ -69,7 +69,7 @@ func keycloakSetupRealm(realmBase string) error {
 	err = json.NewDecoder(tokResp.Body).Decode(&tok)
 	tokResp.Body.Close()
 	if err != nil || tok.AccessToken == "" {
-		return fmt.Errorf("keycloak admin token: %w (%s)", err, tokResp.Status)
+		return fmt.Errorf("idp admin token: %w (%s)", err, tokResp.Status)
 	}
 	auth := "Bearer " + tok.AccessToken
 
@@ -90,16 +90,16 @@ func keycloakSetupRealm(realmBase string) error {
 	if code, err := admin(
 		http.MethodPost,
 		"/admin/realms",
-		keycloakRealmJSON(),
+		idpRealmJSON(),
 	); err != nil ||
 		code != http.StatusCreated {
-		return fmt.Errorf("keycloak: create realm: %d %w", code, err)
+		return fmt.Errorf("idp: create realm: %d %w", code, err)
 	}
 
 	return nil
 }
 
-func keycloakRealmJSON() []byte {
+func idpRealmJSON() []byte {
 	mapper := func(name, userAttr, claimName string, boolean bool) map[string]any {
 		cfg := map[string]any{
 			"user.attribute":       userAttr,
@@ -128,29 +128,29 @@ func keycloakRealmJSON() []byte {
 	}
 
 	out, err := json.MarshalIndent(map[string]any{
-		"realm":       keycloakRealm,
+		"realm":       idpRealm,
 		"enabled":     true,
 		"sslRequired": "none",
 		"users": []map[string]any{{
-			"username":      keycloakUsername,
-			"email":         keycloakEmail,
+			"username":      idpUsername,
+			"email":         idpEmail,
 			"firstName":     "Alice",
 			"lastName":      "Example",
 			"enabled":       true,
 			"emailVerified": true,
 			"credentials": []map[string]any{{
 				"type":      "password",
-				"value":     keycloakLogin,
+				"value":     idpLogin,
 				"temporary": false,
 			}},
 		}},
 		"clients": []map[string]any{
 			{
-				"clientId":                  keycloakClientID,
+				"clientId":                  idpClientID,
 				"enabled":                   true,
 				"protocol":                  "openid-connect",
 				"publicClient":              false,
-				"secret":                    keycloakClientSec,
+				"secret":                    idpClientSec,
 				"standardFlowEnabled":       true,
 				"directAccessGrantsEnabled": false,
 				"redirectUris":              []string{"http://nokku.test/oidc/callback"},
@@ -164,12 +164,12 @@ func keycloakRealmJSON() []byte {
 	return out
 }
 
-func newKeycloakBrowser() *keycloakBrowser {
+func newIDPBrowser() *idpBrowser {
 	jar, err := cookiejar.New(nil)
 	if err != nil {
 		panic(err)
 	}
-	return &keycloakBrowser{c: &http.Client{
+	return &idpBrowser{c: &http.Client{
 		Jar:     jar,
 		Timeout: 30 * time.Second,
 		CheckRedirect: func(*http.Request, []*http.Request) error {
@@ -178,7 +178,7 @@ func newKeycloakBrowser() *keycloakBrowser {
 	}}
 }
 
-func (b *keycloakBrowser) get(t *testing.T, rawURL string) (*http.Response, string) {
+func (b *idpBrowser) get(t *testing.T, rawURL string) (*http.Response, string) {
 	t.Helper()
 	resp, err := b.c.Get(rawURL)
 	require.NoError(t, err, "GET %s", rawURL)
@@ -188,7 +188,7 @@ func (b *keycloakBrowser) get(t *testing.T, rawURL string) (*http.Response, stri
 	return resp, string(body)
 }
 
-func (b *keycloakBrowser) follow(t *testing.T, rawURL string) (*http.Response, string) {
+func (b *idpBrowser) follow(t *testing.T, rawURL string) (*http.Response, string) {
 	t.Helper()
 	for range 5 {
 		resp, page := b.get(t, rawURL)
@@ -203,7 +203,7 @@ func (b *keycloakBrowser) follow(t *testing.T, rawURL string) (*http.Response, s
 	return nil, ""
 }
 
-func (b *keycloakBrowser) postForm(t *testing.T, action string, vals url.Values) (*http.Response, string) {
+func (b *idpBrowser) postForm(t *testing.T, action string, vals url.Values) (*http.Response, string) {
 	t.Helper()
 	req, err := http.NewRequest(http.MethodPost, action, strings.NewReader(vals.Encode()))
 	require.NoError(t, err, "build POST %s", action)
@@ -217,7 +217,7 @@ func (b *keycloakBrowser) postForm(t *testing.T, action string, vals url.Values)
 }
 
 func loginFormAction(page string) string {
-	for _, m := range reKeycloakFormAction.FindAllStringSubmatch(page, -1) {
+	for _, m := range reFormAction.FindAllStringSubmatch(page, -1) {
 		if strings.Contains(m[1], "login-actions") {
 			return html.UnescapeString(m[1])
 		}
@@ -225,46 +225,46 @@ func loginFormAction(page string) string {
 	return ""
 }
 
-func keycloakAuthenticate(t *testing.T, b *keycloakBrowser, startURL string) (*http.Response, string) {
+func idpAuthenticate(t *testing.T, b *idpBrowser, startURL string) (*http.Response, string) {
 	t.Helper()
 	_, page := b.follow(t, startURL)
 	action := loginFormAction(page)
-	require.NotEmpty(t, action, "keycloak returned no login form, body: %s", page)
+	require.NotEmpty(t, action, "the idp returned no login form, body: %s", page)
 	resp, body := b.postForm(t, action, url.Values{
-		"username":     {keycloakUsername},
-		"password":     {keycloakLogin},
+		"username":     {idpUsername},
+		"password":     {idpLogin},
 		"credentialId": {""},
 		"login":        {"Sign In"},
 	})
 	return resp, body
 }
 
-func TestKeycloakOIDCFlow(t *testing.T) {
-	base := startKeycloak(t)
+func TestOIDCFlowAgainstARealIdP(t *testing.T) {
+	base := startIDP(t)
 	e := newTestEnv(t)
 	o := e.org(t)
 	e.provider(t, o.ws, iam.SSOProvider{
-		ProviderID: "keycloak",
-		Name:       "Keycloak",
+		ProviderID: "idp",
+		Name:       "IdP",
 		OIDC: iam.OIDCProvider{
 			IssuerURL:       base,
-			ClientID:        keycloakClientID,
-			ClientSecret:    keycloakClientSec,
+			ClientID:        idpClientID,
+			ClientSecret:    idpClientSec,
 			JITProvisioning: true,
 		},
 	})
 	svc := e.svc
 
-	login := httptest.NewRequest(http.MethodGet, "/oidc/login?provider=keycloak", nil)
+	login := httptest.NewRequest(http.MethodGet, "/oidc/login?provider=idp", nil)
 	loginRec := httptest.NewRecorder()
 	svc.OIDC.Login(loginRec, login.WithContext(anon(login.Context(), o.ws)))
 	authURL := loginRec.Header().Get("Location")
 	require.NotEmpty(t, authURL, "app login did not redirect, code=%d body=%s", loginRec.Code, loginRec.Body.String())
 
-	b := newKeycloakBrowser()
-	resp, _ := keycloakAuthenticate(t, b, authURL)
+	b := newIDPBrowser()
+	resp, _ := idpAuthenticate(t, b, authURL)
 	cbURL := resp.Header.Get("Location")
-	require.NotEmpty(t, cbURL, "keycloak login did not redirect back to the app")
+	require.NotEmpty(t, cbURL, "the idp login did not redirect back to the app")
 
 	callback := func() *httptest.ResponseRecorder {
 		cb := httptest.NewRequest(http.MethodGet, cbURL, nil)
@@ -277,8 +277,8 @@ func TestKeycloakOIDCFlow(t *testing.T) {
 	}
 	wantSSOSuccess(t, callback())
 
-	u := e.userByEmail(t, o.ws, keycloakEmail)
-	require.NotNil(t, u, "JIT provisioned user missing after keycloak login")
+	u := e.userByEmail(t, o.ws, idpEmail)
+	require.NotNil(t, u, "JIT provisioned user missing after the idp login")
 	var identities []*db.OidcIdentity
 	require.NoError(t, e.in(t, o.ws, func(q *db.Queries) (err error) {
 		identities, err = q.ListOIDCIdentities(t.Context(), u.ID)
@@ -286,8 +286,8 @@ func TestKeycloakOIDCFlow(t *testing.T) {
 	}))
 	assert.True(
 		t,
-		slices.ContainsFunc(identities, func(i *db.OidcIdentity) bool { return i.ProviderID == "keycloak" }),
-		"no keycloak credential on the user",
+		slices.ContainsFunc(identities, func(i *db.OidcIdentity) bool { return i.ProviderID == "idp" }),
+		"no idp credential on the user",
 	)
 
 	// The consumed state must not survive a replay.
