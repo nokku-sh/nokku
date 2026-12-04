@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -31,6 +32,7 @@ const (
 	postgresImage = "docker.io/postgres:18-alpine"
 	keycloakImage = "quay.io/keycloak/keycloak:26.8.0"
 	vaultImage    = "docker.io/hashicorp/vault:2.1.2"
+	s3Image       = "docker.io/versity/versitygw:v1.11.0"
 
 	// VaultToken is the root token of the server Vault starts.
 	VaultToken = "root"
@@ -141,6 +143,25 @@ func Keycloak(t *testing.T) string {
 	root, err := c.PortEndpoint(t.Context(), "8080/tcp", "http")
 	require.NoError(t, err)
 	return root
+}
+
+// S3 starts an S3 server with the bucket rec, sets the AWS_* keys for it and
+// returns its NOKKU_STORAGE_URL.
+func S3(t *testing.T) string {
+	t.Helper()
+	c, err := run(t.Context(), s3Image,
+		testcontainers.WithEntrypoint("sh", "-c", "mkdir -p /data/rec && exec versitygw posix /data"),
+		testcontainers.WithEnv(map[string]string{"ROOT_ACCESS_KEY": "nokku", "ROOT_SECRET_KEY": "nokku-secret"}),
+		testcontainers.WithExposedPorts("7070/tcp"),
+		testcontainers.WithWaitStrategy(wait.ForListeningPort("7070/tcp")),
+	)
+	testcontainers.CleanupContainer(t, c)
+	require.NoError(t, err, "start the s3 server")
+	endpoint, err := c.PortEndpoint(t.Context(), "7070/tcp", "http")
+	require.NoError(t, err)
+	t.Setenv("AWS_ACCESS_KEY_ID", "nokku")
+	t.Setenv("AWS_SECRET_ACCESS_KEY", "nokku-secret")
+	return "s3://rec?region=us-east-1&use_path_style=true&endpoint=" + url.QueryEscape(endpoint)
 }
 
 // Vault starts a dev server and returns its host and port, and the file of the
