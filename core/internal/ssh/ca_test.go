@@ -86,12 +86,10 @@ func validity(cert *ssh.Certificate) time.Duration {
 	return time.Duration(cert.ValidBefore-cert.ValidAfter) * time.Second
 }
 
-func TestNewCA(t *testing.T) {
+func TestNewKeys(t *testing.T) {
 	user, host, err := newKeys()
 	require.NoError(t, err)
 	assert.NotEqual(t, user.public, host.public, "the user and the host key must differ")
-	info := NewCA()
-	assert.Equal(t, 16*time.Hour, info.UserTtl)
 	for name, key := range map[string]caKey{"user": user, "host": host} {
 		assert.Equal(t, ssh.KeyAlgoED25519, parseKey(t, key.public).Type(), "%s key", name)
 		_, err := x509.ParsePKCS8PrivateKey(key.private)

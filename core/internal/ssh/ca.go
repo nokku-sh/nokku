@@ -28,22 +28,18 @@ type caKey struct {
 	public  string
 }
 
-// NewCA is the only place that states a new CA's settings.
-func NewCA() *db.CreateCAParams {
-	return &db.CreateCAParams{
-		// A work day, and how long people keep working while the core is down.
-		UserTtl: 16 * time.Hour,
-	}
-}
-
 // CreateCA seals both private keys into ssh_ca_keys in the caller's tx.
-func CreateCA(ctx context.Context, q *db.Queries, keys *kms.Keyset, p *db.CreateCAParams) (*db.SSHCA, error) {
+func CreateCA(ctx context.Context, q *db.Queries, keys *kms.Keyset) (*db.SSHCA, error) {
 	user, host, err := newKeys()
 	if err != nil {
 		return nil, err
 	}
-	p.UserPublicKey, p.HostPublicKey = user.public, host.public
-	ca, err := q.CreateCA(ctx, p)
+	ca, err := q.CreateCA(ctx, &db.CreateCAParams{
+		UserPublicKey: user.public,
+		HostPublicKey: host.public,
+		// A work day, and how long people keep working while the core is down.
+		UserTtl: 16 * time.Hour,
+	})
 	if err != nil {
 		return nil, err
 	}

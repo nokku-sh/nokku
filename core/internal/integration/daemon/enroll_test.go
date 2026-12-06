@@ -21,7 +21,6 @@ import (
 	"github.com/nokku-sh/nokku/core/internal/daemon"
 	"github.com/nokku-sh/nokku/core/internal/db"
 	"github.com/nokku-sh/nokku/core/internal/namegen"
-	"github.com/nokku-sh/nokku/core/internal/ssh"
 )
 
 // fixture is a connection plus a context pinned to a fresh workspace.
@@ -48,9 +47,9 @@ func enrollToken(t *testing.T, tweak func(*db.CreateJoinTokenParams)) (fixture, 
 			return err
 		}
 		// Every workspace has its CA. Enroll and sync read its public keys.
-		ca := ssh.NewCA()
-		ca.UserPublicKey, ca.HostPublicKey = "pub", "host-pub"
-		if _, err := q.CreateCA(ctx, ca); err != nil {
+		if _, err := q.CreateCA(ctx, &db.CreateCAParams{
+			UserPublicKey: "pub", HostPublicKey: "host-pub", UserTtl: time.Hour,
+		}); err != nil {
 			return err
 		}
 		params := &db.CreateJoinTokenParams{}

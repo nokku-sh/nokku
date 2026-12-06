@@ -47,7 +47,7 @@ func seedCA(t *testing.T, conn *db.Connection, keys *kms.Keyset, workspaceID str
 	t.Helper()
 	var ca *db.SSHCA
 	require.NoError(t, conn.TenantTx(testenv.Pinned(t, workspaceID), func(q *db.Queries) (err error) {
-		ca, err = ssh.CreateCA(t.Context(), q, keys, ssh.NewCA())
+		ca, err = ssh.CreateCA(t.Context(), q, keys)
 		return err
 	}))
 	return ca

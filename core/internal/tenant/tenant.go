@@ -288,7 +288,7 @@ func Create(
 				return err
 			}
 		}
-		_, err = ssh.CreateCA(ctx, q, keys, ssh.NewCA())
+		_, err = ssh.CreateCA(ctx, q, keys)
 		return err
 	})
 	if err != nil {

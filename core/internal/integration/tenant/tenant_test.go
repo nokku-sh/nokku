@@ -86,7 +86,7 @@ func TestWorkspaceHasOneCA(t *testing.T) {
 	require.NoError(t, err)
 
 	err = c.TenantTx(actor.WithWorkspace(t.Context(), actor.Workspace{ID: ws.ID}), func(q *db.Queries) error {
-		_, err := ssh.CreateCA(t.Context(), q, keys, ssh.NewCA())
+		_, err := ssh.CreateCA(t.Context(), q, keys)
 		return err
 	})
 	assert.True(t, db.IsUniqueViolation(err), "a second CA went in: %v", err)
