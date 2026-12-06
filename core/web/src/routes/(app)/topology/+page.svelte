@@ -177,7 +177,7 @@
 				nodes={layout.nodes}
 				{edges}
 				{nodeTypes}
-				{colorMode}
+				forceColorMode={colorMode}
 				initialViewport={{
 					x: Math.max(PADDING, (width - GRAPH_WIDTH * zoom) / 2),
 					y: PADDING,
