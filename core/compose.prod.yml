@@ -20,7 +20,7 @@ volumes:
 
 services:
   postgres:
-    image: docker.io/postgres:18-alpine
+    image: docker.io/postgres:19-alpine
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-nokku}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required in .env}
