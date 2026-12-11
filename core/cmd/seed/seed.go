@@ -189,7 +189,6 @@ func pick[T any](s []T) T {
 	return s[roll(len(s))]
 }
 
-//nolint:gosec // fake data, nothing here is a secret
 func sample[T any](s []T, n int) []T {
 	out := slices.Clone(s)
 	rand.Shuffle(len(out), func(i, j int) { out[i], out[j] = out[j], out[i] })
