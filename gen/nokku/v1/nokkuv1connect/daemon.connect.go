@@ -7,6 +7,7 @@ package nokkuv1connect
 import (
 	connect "connectrpc.com/connect/v2"
 	context "context"
+	errors "errors"
 	v1 "github.com/nokku-sh/nokku/gen/nokku/v1"
 	sync "sync"
 )
@@ -553,16 +554,21 @@ func (s DaemonControlServiceUploadRecordingClientStream) Send(req *v1.UploadReco
 }
 
 // CloseAndReceive closes the request side of the stream and returns the single response message. It
-// reads the stream to completion to release its resources.
-func (s DaemonControlServiceUploadRecordingClientStream) CloseAndReceive() (*v1.UploadRecordingResponse, error) {
+// closes the stream before returning.
+func (s DaemonControlServiceUploadRecordingClientStream) CloseAndReceive() (res *v1.UploadRecordingResponse, err error) {
+	defer func() {
+		if closeErr := s.stream.Close(); closeErr != nil && !errors.Is(err, closeErr) {
+			res, err = nil, errors.Join(err, closeErr)
+		}
+	}()
 	if err := s.stream.CloseSend(); err != nil {
 		return nil, err
 	}
-	var res v1.UploadRecordingResponse
-	if err := s.stream.Receive(&res); err != nil {
+	var msg v1.UploadRecordingResponse
+	if err := s.stream.Receive(&msg); err != nil {
 		return nil, err
 	}
-	return &res, nil
+	return &msg, nil
 }
 
 // DaemonControlServiceHandler is an implementation of the nokku.v1.DaemonControlService service.
