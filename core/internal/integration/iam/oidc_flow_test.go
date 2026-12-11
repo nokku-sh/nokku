@@ -25,6 +25,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"golang.org/x/oauth2"
 
+	"github.com/nokku-sh/nokku/core/internal/actor"
 	"github.com/nokku-sh/nokku/core/internal/db"
 	"github.com/nokku-sh/nokku/core/internal/iam"
 )
@@ -54,6 +55,7 @@ type oidcIDPHarness struct {
 
 type oidcFlowRun struct {
 	idp         *oidcIDPHarness
+	login       *http.Request
 	loginRec    *httptest.ResponseRecorder
 	callbackURL string
 }
@@ -153,8 +155,11 @@ func (h *oidcIDPHarness) startOIDCFlowFrom(t *testing.T, svc *iam.Service, login
 	t.Helper()
 	loginRec := httptest.NewRecorder()
 	start := svc.OIDC.Login
-	if login.URL.Path == "/oidc/link" {
+	switch login.URL.Path {
+	case "/oidc/link":
 		start = svc.OIDC.Link
+	case "/oidc/step-up":
+		start = svc.OIDC.StepUp
 	}
 	start(loginRec, login)
 
@@ -172,7 +177,7 @@ func (h *oidcIDPHarness) startOIDCFlowFrom(t *testing.T, svc *iam.Service, login
 	defer resp.Body.Close()
 	cbURL := resp.Header.Get("Location")
 	require.NotEmpty(t, cbURL, "authorize did not redirect back, code=%d", resp.StatusCode)
-	return &oidcFlowRun{idp: h, loginRec: loginRec, callbackURL: cbURL}
+	return &oidcFlowRun{idp: h, login: login, loginRec: loginRec, callbackURL: cbURL}
 }
 
 func (f *oidcFlowRun) callback(t *testing.T, svc *iam.Service, extraQuery string) *httptest.ResponseRecorder {
@@ -182,7 +187,7 @@ func (f *oidcFlowRun) callback(t *testing.T, svc *iam.Service, extraQuery string
 		cbURL += "&" + extraQuery
 	}
 	cb := httptest.NewRequest(http.MethodGet, cbURL, nil)
-	for _, c := range f.loginRec.Result().Cookies() {
+	for _, c := range slices.Concat(f.login.Cookies(), f.loginRec.Result().Cookies()) {
 		cb.AddCookie(c)
 	}
 	rec := httptest.NewRecorder()
@@ -561,6 +566,58 @@ func TestOIDCFlowLinksExistingSignedInUser(t *testing.T) {
 		assert.Equal(t, existing.ID, c.UserID, "credential linked to someone else")
 	}
 	assert.Nil(t, e.userByEmail(t, h.org.ws, h.email), "a second account was provisioned for the linked identity")
+}
+
+// stepUpRequest is what the step-up popup opens, signed in with token.
+func stepUpRequest(ctx context.Context, token string) *http.Request {
+	r := httptest.NewRequestWithContext(ctx, http.MethodGet, "/oidc/step-up?provider="+testProviderID, nil)
+	r.AddCookie(&http.Cookie{Name: sessionCookieName, Value: token})
+	return r
+}
+
+// A step-up through the provider swaps the session for a fresh one, so a copy
+// of the old cookie stays stale.
+func TestOIDCStepUpSwapsTheSession(t *testing.T) {
+	h := newOIDCIdP(t)
+	e, svc := h.setup(t, false)
+	alice := e.user(t, h.org.ws, h.email, nokkuv1.WorkspaceRole_WORKSPACE_ROLE_MEMBER)
+	e.linkIdentity(t, h.org.ws, alice.ID, testProviderID, oidcTestSubject)
+	_, old := e.session(t, h.org.ws, alice, actor.KindUser)
+
+	rec := h.startOIDCFlowFrom(t, svc, stepUpRequest(as(t.Context(), h.org.ws, alice), old)).callback(t, svc, "")
+	wantSSOSuccess(t, rec)
+	wantSwapped(t, svc, h.org.ws, rec, alice.ID, old)
+}
+
+// A step-up takes only an identity the person has. It never links one, and
+// never signs in someone else.
+func TestOIDCStepUpTakesOnlyTheOwnIdentity(t *testing.T) {
+	for name, owner := range map[string]string{"unlinked": "", "someone else's": "bob"} {
+		t.Run(name, func(t *testing.T) {
+			h := newOIDCIdP(t)
+			e, svc := h.setup(t, true)
+			alice := e.user(t, h.org.ws, "alice2@"+testDomain(), nokkuv1.WorkspaceRole_WORKSPACE_ROLE_MEMBER)
+			if owner != "" {
+				bob := e.user(t, h.org.ws, h.email, nokkuv1.WorkspaceRole_WORKSPACE_ROLE_MEMBER)
+				e.linkIdentity(t, h.org.ws, bob.ID, testProviderID, oidcTestSubject)
+			}
+			_, old := e.session(t, h.org.ws, alice, actor.KindUser)
+
+			rec := h.startOIDCFlowFrom(t, svc, stepUpRequest(as(t.Context(), h.org.ws, alice), old)).
+				callback(t, svc, "")
+			wantSSOFailure(t, rec)
+			assert.Contains(t, rec.Header().Get("Location"), "wrong+account")
+			assert.Equal(t, 1, e.sessions(t, h.org.ws, alice.ID), "alice's session changed")
+			if owner == "" {
+				assert.Nil(
+					t,
+					e.oidcCredential(t, h.org.ws, testProviderID, oidcTestSubject),
+					"the step-up linked the identity",
+				)
+				assert.Nil(t, e.userByEmail(t, h.org.ws, h.email), "the step-up made an account")
+			}
+		})
+	}
 }
 
 func wantSSOFailure(t *testing.T, rec *httptest.ResponseRecorder) {

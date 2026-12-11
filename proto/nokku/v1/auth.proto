@@ -86,3 +86,7 @@ message ExchangeWorkloadTokenResponse {
   string access_token = 1;
   google.protobuf.Timestamp expires_at = 2;
 }
+
+// FreshSignInRequired rides on a PermissionDenied for a call marked fresh. The
+// session is still good, a sign-in in place makes it fresh.
+message FreshSignInRequired {}

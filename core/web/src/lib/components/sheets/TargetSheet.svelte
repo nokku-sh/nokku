@@ -3,7 +3,6 @@
 	import { daemon as daemonApi, useDaemonReview } from '#lib/api/daemons.svelte.js';
 	import { useConnect } from '#lib/api/connect.svelte.js';
 	import { deleteWarning, target as targetApi } from '#lib/api/targets.svelte.js';
-	import { whenFresh } from '#lib/api/auth.svelte.js';
 	import { user } from '#lib/api/user.svelte.js';
 	import { workspace } from '#lib/api/workspaces.svelte.js';
 	import { grantsOf } from '#lib/components/access/subjects.svelte.js';
@@ -98,15 +97,13 @@
 		const value = newEndpoint.trim();
 		if (!model || !value || model.endpoints.includes(value)) return;
 		const endpoints = [...model.endpoints, value];
-		void whenFresh(() =>
-			setEndpoints.mutate({ id: sheet.id, endpoints }, { onSuccess: () => (newEndpoint = '') })
-		);
+		setEndpoints.mutate({ id: sheet.id, endpoints }, { onSuccess: () => (newEndpoint = '') });
 	}
 
 	function removeEndpoint(endpoint: string) {
 		if (!model) return;
 		const endpoints = model.endpoints.filter((e) => e !== endpoint);
-		void whenFresh(() => setEndpoints.mutate({ id: sheet.id, endpoints }));
+		setEndpoints.mutate({ id: sheet.id, endpoints });
 	}
 
 	const updateDaemon = daemonApi.update();
@@ -116,51 +113,40 @@
 	const defaults = $derived(ws.data?.settings?.defaultDaemonConfig ?? {});
 	const differ = $derived(differing(linkedDaemon?.config, defaults));
 
-	// Resolves after the refetch every change runs, so the switch never jumps back. A step-up that is turned down
-	// starts no save, and the switch goes back.
+	// Resolves after the refetch every change runs, so the switch never jumps back.
 	async function applyRule(rule: (typeof daemonRules)[number], value: boolean) {
 		const d = linkedDaemon;
 		if (!d) return;
-		let saved: Promise<unknown> | undefined;
-		const run = () => {
-			saved = autoSave.track<unknown>(() =>
-				rule.fresh
-					? setSafeguards.mutateAsync({ id: d.id, ...ruleValue(rule.key, value) })
-					: updateDaemon.mutateAsync({ id: d.id, config: ruleValue(rule.key, value) })
-			);
-		};
-		if (rule.fresh) await whenFresh(run);
-		else run();
-		await saved;
+		await autoSave.track<unknown>(() =>
+			rule.safeguard
+				? setSafeguards.mutateAsync({ id: d.id, ...ruleValue(rule.key, value) })
+				: updateDaemon.mutateAsync({ id: d.id, config: ruleValue(rule.key, value) })
+		);
 	}
 
 	// Only whoever added the server pins a new key with nk sync. This is the way for everyone else.
 	function askForgetHostKey() {
 		if (!entity) return;
-		void whenFresh(() =>
-			confirm({
-				title: `Forget the host key of ${entity.name}?`,
-				description:
-					'Do this after the server was reinstalled and shows a new key. Nobody can log in until someone runs nk sync on it again. That sync pins the key the server shows then, so check you reach the right host.',
-				confirmText: 'Forget host key',
-				onConfirm: () => forgetHostKey.mutateAsync({ targetId: entity.id })
-			})
-		);
+		void confirm({
+			title: `Forget the host key of ${entity.name}?`,
+			description:
+				'Do this after the server was reinstalled and shows a new key. Nobody can log in until someone runs nk sync on it again. That sync pins the key the server shows then, so check you reach the right host.',
+			confirmText: 'Forget host key',
+			onConfirm: () => forgetHostKey.mutateAsync({ targetId: entity.id })
+		});
 	}
 
 	function askDelete() {
 		if (!entity) return;
-		void whenFresh(() =>
-			confirm({
-				title: `Delete ${entity.name}?`,
-				description: deleteWarning(entity),
-				typeToConfirm: entity.name,
-				onConfirm: async () => {
-					await remove.mutateAsync({ id: entity.id });
-					sheet.close();
-				}
-			})
-		);
+		void confirm({
+			title: `Delete ${entity.name}?`,
+			description: deleteWarning(entity),
+			typeToConfirm: entity.name,
+			onConfirm: async () => {
+				await remove.mutateAsync({ id: entity.id });
+				sheet.close();
+			}
+		});
 	}
 </script>
 
@@ -212,9 +198,7 @@
 	loading={!model}
 	missing={query.isError}
 	title={model?.name ?? ''}
-	onRename={can.edit
-		? (name) => void whenFresh(() => rename.mutate({ id: sheet.id, name }))
-		: undefined}
+	onRename={can.edit ? (name) => rename.mutate({ id: sheet.id, name }) : undefined}
 	tabs={[
 		{ value: 'overview', label: 'Overview', icon: Info },
 		{ value: 'access', label: 'Access', icon: ShieldCheck },

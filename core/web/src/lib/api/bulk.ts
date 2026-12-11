@@ -1,5 +1,5 @@
 import type { DescMessage, DescMethodUnary, MessageInitShape } from '@bufbuild/protobuf';
-import { ConnectError } from '@connectrpc/connect';
+import { Code, ConnectError } from '@connectrpc/connect';
 import { callUnaryMethod } from '@connectrpc/connect-query-core';
 import { createMutation } from '@tanstack/svelte-query';
 import { toast } from 'svelte-sonner';
@@ -27,6 +27,10 @@ async function settle<T, R>(
 				results[i] = { status: 'fulfilled', value: await run(items[i]) };
 			} catch (reason) {
 				results[i] = { status: 'rejected', reason };
+				// A cancelled step-up would only be asked again for the rest.
+				if (reason instanceof ConnectError && reason.code === Code.Canceled) {
+					while (next < items.length) results[next++] = results[i];
+				}
 			}
 		}
 	};

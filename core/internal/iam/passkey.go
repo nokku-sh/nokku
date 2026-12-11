@@ -160,12 +160,37 @@ func (f *passkeyFlow) clearedCeremonyCookie() *http.Cookie {
 }
 
 func (f *passkeyFlow) BeginLogin(w http.ResponseWriter, r *http.Request) {
+	f.beginAssertion(w, r, nil)
+}
+
+// BeginStepUp asks only for a passkey of the signed-in person.
+func (f *passkeyFlow) BeginStepUp(w http.ResponseWriter, r *http.Request) {
+	me, ok := f.sessionUser(r.Context(), w)
+	if !ok {
+		return
+	}
+	if len(me.creds) == 0 {
+		writeError(w, http.StatusBadRequest, "this account has no passkey")
+		return
+	}
+	f.beginAssertion(w, r, me)
+}
+
+// beginAssertion takes any account's passkey when me is nil.
+func (f *passkeyFlow) beginAssertion(w http.ResponseWriter, r *http.Request, me *webUser) {
 	wa, err := f.rp(r.Context())
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal error")
 		return
 	}
-	assertion, session, err := wa.BeginDiscoverableLogin(webauthn.WithUserVerification(protocol.VerificationRequired))
+	uv := webauthn.WithUserVerification(protocol.VerificationRequired)
+	var assertion *protocol.CredentialAssertion
+	var session *webauthn.SessionData
+	if me == nil {
+		assertion, session, err = wa.BeginDiscoverableLogin(uv)
+	} else {
+		assertion, session, err = wa.BeginLogin(me, uv)
+	}
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "login failed")
 		return
@@ -178,26 +203,56 @@ func (f *passkeyFlow) BeginLogin(w http.ResponseWriter, r *http.Request) {
 }
 
 func (f *passkeyFlow) FinishLogin(w http.ResponseWriter, r *http.Request) {
+	wu, ok := f.finishAssertion(w, r, nil)
+	if !ok {
+		return
+	}
+	f.signIn(w, r, wu.user)
+}
+
+func (f *passkeyFlow) FinishStepUp(w http.ResponseWriter, r *http.Request) {
+	me, ok := f.sessionUser(r.Context(), w)
+	if !ok {
+		return
+	}
+	if _, ok := f.finishAssertion(w, r, me); !ok {
+		return
+	}
+	cookie, err := f.svc.stepUp(r.Context(), r.Header, me.user, MethodPasskey)
+	if err != nil {
+		writeLoginError(w, err)
+		return
+	}
+	http.SetCookie(w, cookie)
+	WriteJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+// finishAssertion checks the passkey against the ceremony begin started and
+// returns its account.
+func (f *passkeyFlow) finishAssertion(w http.ResponseWriter, r *http.Request, me *webUser) (*webUser, bool) {
 	ctx := r.Context()
 	wa, err := f.rp(ctx)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal error")
-		return
+		return nil, false
 	}
 	session, flowID, err := f.state.take(r)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "invalid or expired ceremony")
-		return
+		return nil, false
 	}
-	found, cred, err := wa.FinishPasskeyLogin(f.discoverableUser(ctx), session, r)
-	if err != nil {
+	wu := me
+	var cred *webauthn.Credential
+	if me == nil {
+		var found webauthn.User
+		found, cred, err = wa.FinishPasskeyLogin(f.discoverableUser(ctx), session, r)
+		wu, _ = found.(*webUser)
+	} else {
+		cred, err = wa.FinishLogin(me, session, r)
+	}
+	if err != nil || wu == nil {
 		writeError(w, http.StatusBadRequest, "login verification failed")
-		return
-	}
-	wu, ok := found.(*webUser)
-	if !ok {
-		writeError(w, http.StatusInternalServerError, "internal error")
-		return
+		return nil, false
 	}
 	err = f.svc.conn.TenantTx(ctx, func(q *db.Queries) (err error) {
 		_, err = savePasskey(ctx, q, wu.user.ID, cred)
@@ -205,26 +260,19 @@ func (f *passkeyFlow) FinishLogin(w http.ResponseWriter, r *http.Request) {
 	})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal error")
-		return
+		return nil, false
 	}
 	http.SetCookie(w, f.clearedCeremonyCookie())
 	f.svc.spendFlow(flowID)
 	f.svc.touchPasskey(ctx, base64.RawURLEncoding.EncodeToString(cred.ID))
-	f.signIn(w, r, wu.user)
+	return wu, true
 }
 
 func (f *passkeyFlow) signIn(w http.ResponseWriter, r *http.Request, u *db.User) {
 	ctx := r.Context()
 	cookie, err := f.svc.completeLogin(ctx, u, MethodPasskey)
-	switch {
-	case errors.Is(err, ErrInactive):
-		writeError(w, http.StatusForbidden, "this account has been deactivated")
-		return
-	case errors.Is(err, ErrSSORequired):
-		writeError(w, http.StatusForbidden, "this workspace requires single sign-on")
-		return
-	case err != nil:
-		writeError(w, http.StatusInternalServerError, "internal error")
+	if err != nil {
+		writeLoginError(w, err)
 		return
 	}
 	http.SetCookie(w, cookie)
@@ -232,6 +280,17 @@ func (f *passkeyFlow) signIn(w http.ResponseWriter, r *http.Request, u *db.User)
 		http.SetCookie(w, c)
 	}
 	WriteJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+func writeLoginError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, ErrInactive):
+		writeError(w, http.StatusForbidden, "this account has been deactivated")
+	case errors.Is(err, ErrSSORequired):
+		writeError(w, http.StatusForbidden, "this workspace requires single sign-on")
+	default:
+		writeError(w, http.StatusInternalServerError, "internal error")
+	}
 }
 
 // discoverableUser treats the user handle as the account id.

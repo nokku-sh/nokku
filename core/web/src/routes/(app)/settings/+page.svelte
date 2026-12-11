@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { WorkspaceRole } from '#lib/gen/nokku/v1/access_pb.js';
-	import { whenFresh } from '#lib/api/auth.svelte.js';
 	import { user } from '#lib/api/user.svelte.js';
 	import { users, util, workspace } from '#lib/api/workspaces.svelte.js';
 	import NokkuCaret from '#lib/assets/nokku_caret.svelte';
@@ -236,16 +235,14 @@
 						'Removes every person, team, server, certificate, recording and the audit log. A license keeps running, cancel it in the billing portal. Export the audit log first if you need a record.',
 					label: 'Delete',
 					onClick: () =>
-						whenFresh(() =>
-							confirm({
-								title: 'Delete workspace?',
-								description:
-									'This permanently deletes the workspace with its recordings and audit log. A license keeps running until you cancel it in the billing portal. Enrolled servers keep what they last synced, so certificates already signed work until they expire. Remove nokkud from them afterwards. This cannot be undone.',
-								confirmText: 'Delete workspace',
-								typeToConfirm: ws.data?.name,
-								onConfirm: () => remove.mutateAsync({})
-							})
-						)
+						confirm({
+							title: 'Delete workspace?',
+							description:
+								'This permanently deletes the workspace with its recordings and audit log. A license keeps running until you cancel it in the billing portal. Enrolled servers keep what they last synced, so certificates already signed work until they expire. Remove nokkud from them afterwards. This cannot be undone.',
+							confirmText: 'Delete workspace',
+							typeToConfirm: ws.data?.name,
+							onConfirm: () => remove.mutateAsync({})
+						})
 				}
 			]}
 		/>

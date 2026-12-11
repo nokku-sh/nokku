@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { whenFresh } from '#lib/api/auth.svelte.js';
 	import { sso } from '#lib/api/sso.svelte.js';
 	import { user } from '#lib/api/user.svelte.js';
 	import { OIDCIcon } from '#lib/assets/index.js';
@@ -115,10 +114,8 @@
 	function editConnection() {
 		if (!model) return;
 		const { issuerUrl, clientId } = model;
-		void whenFresh(() => {
-			connection = { issuerUrl, clientId, clientSecret: '' };
-			connectionOpen = true;
-		});
+		connection = { issuerUrl, clientId, clientSecret: '' };
+		connectionOpen = true;
 	}
 
 	async function saveConnection() {
@@ -136,18 +133,16 @@
 	function askRemove() {
 		if (!model) return;
 		const p = model;
-		void whenFresh(() =>
-			confirm({
-				title: `Remove ${p.name}?`,
-				description:
-					'Nobody can sign in through it anymore. Accounts it created stay, and keep their other sign-in methods.',
-				confirmText: 'Remove',
-				onConfirm: async () => {
-					await remove.mutateAsync({ id: p.id });
-					sheet.close();
-				}
-			})
-		);
+		void confirm({
+			title: `Remove ${p.name}?`,
+			description:
+				'Nobody can sign in through it anymore. Accounts it created stay, and keep their other sign-in methods.',
+			confirmText: 'Remove',
+			onConfirm: async () => {
+				await remove.mutateAsync({ id: p.id });
+				sheet.close();
+			}
+		});
 	}
 </script>
 

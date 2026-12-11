@@ -84,8 +84,8 @@ func TestSealedFlowState(t *testing.T) {
 	assert.Error(t, err, "a state too large for a cookie was set anyway")
 }
 
-// A GET that adds a way in must come from the app, not a link on another site.
-func TestRequireFreshRefusesForeignGets(t *testing.T) {
+// A GET that starts a flow must come from the app, not a link on another site.
+func TestRequireSameOriginRefusesForeignGets(t *testing.T) {
 	var svc Service
 	next := http.HandlerFunc(func(http.ResponseWriter, *http.Request) { t.Error("the route ran") })
 	for _, site := range []string{"same-site", "cross-site", "none", ""} {
@@ -94,9 +94,8 @@ func TestRequireFreshRefusesForeignGets(t *testing.T) {
 			r.Header.Set("Sec-Fetch-Site", site)
 		}
 		rec := httptest.NewRecorder()
-		svc.RequireFresh(next).ServeHTTP(rec, r)
+		svc.RequireSameOrigin(next).ServeHTTP(rec, r)
 		assert.Equal(t, http.StatusForbidden, rec.Code, "Sec-Fetch-Site %q", site)
-		assert.Empty(t, rec.Result().Cookies(), "Sec-Fetch-Site %q: the session must be left alone", site)
 	}
 }
 

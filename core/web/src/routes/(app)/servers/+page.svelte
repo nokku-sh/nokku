@@ -52,8 +52,7 @@
 	// Add server asks which way first, then opens the form for it.
 	const add = useCreate();
 	const manual = useCreate({ form: 'manual' });
-	// An enroll token is a credential, so the form opens after a recent sign-in, like from the palette.
-	const enroll = useCreate({ fresh: true, form: 'enroll' });
+	const enroll = useCreate({ form: 'enroll' });
 	let enrollTab = $state('new');
 	const openEnroll = (tab: string) => {
 		enrollTab = tab;
@@ -184,7 +183,6 @@
 								itemName: row.original.name,
 								description: deleteWarning(row.original),
 								typeToConfirm: row.original.name,
-								fresh: true,
 								onDelete: () => deleteTarget.mutateAsync({ id: row.original.id })
 							}
 						: undefined
@@ -218,7 +216,6 @@
 			noun: 'server',
 			name: (t) => t.name,
 			typed: true,
-			fresh: true,
 			run: (selected) => deleteTargets.mutateAsync(selected.map(({ id }) => ({ id })))
 		})
 	];

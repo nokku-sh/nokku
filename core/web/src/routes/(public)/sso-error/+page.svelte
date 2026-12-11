@@ -58,6 +58,16 @@
 			description:
 				'The workspace owner connects an identity provider by hand. Sign in with your passkey or a sign-in link, then link the provider under Profile, Security.'
 		},
+		'wrong account': {
+			title: 'Signed in as someone else',
+			description:
+				'Your identity provider signed in an account other than the one you use here. Sign in there with your own account and try again.'
+		},
+		'confirm it is you to continue': {
+			title: 'Confirm it is you first',
+			description:
+				'Linking a provider takes a sign-in from the last 10 minutes. Start it again from Profile, Security.'
+		},
 		'link refused': {
 			title: 'Could not link the provider',
 			description:

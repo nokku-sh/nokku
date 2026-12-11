@@ -402,7 +402,7 @@ func TestEnforcedSSONeedsARecentSignIn(t *testing.T) {
 	}
 
 	_, err := client(time.Hour).SetEnforceSSO(t.Context(), &nokkuv1.SetEnforceSSORequest{EnforceSso: new(false)})
-	assert.Equal(t, connect.CodeUnauthenticated, connect.CodeOf(err), "an old session changed enforced SSO: %v", err)
+	notFresh(t, err, "an old session changed enforced SSO")
 
 	_, err = client(
 		time.Hour,
@@ -456,12 +456,7 @@ func TestClearUserIdentities(t *testing.T) {
 	link(admin)
 	session := sessionFor(t, cfg, member)
 
-	assert.Equal(
-		t,
-		connect.CodeUnauthenticated,
-		connect.CodeOf(unlink(time.Hour, member)),
-		"an old session cleared a link",
-	)
+	notFresh(t, unlink(time.Hour, member), "an old session cleared a link")
 	assert.Equal(t, 1, links(member))
 
 	assert.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(unlink(0, admin)), "an admin cleared their own link")

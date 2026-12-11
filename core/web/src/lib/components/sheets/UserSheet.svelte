@@ -3,7 +3,6 @@
 	import { SubjectKind } from '#lib/gen/nokku/v1/subject_pb.js';
 	import { targetAccount as accountApi } from '#lib/api/target-accounts.svelte.js';
 	import { team as teamApi } from '#lib/api/team.svelte.js';
-	import { whenFresh } from '#lib/api/auth.svelte.js';
 	import { user } from '#lib/api/user.svelte.js';
 	import { userDeleteWarning, users } from '#lib/api/workspaces.svelte.js';
 	import RolePicker from '#lib/components/access/RolePicker.svelte';
@@ -124,16 +123,14 @@
 				description: 'Hand over the workspace. You become an admin.',
 				label: 'Transfer',
 				onClick: () =>
-					whenFresh(() =>
-						confirm({
-							title: `Make ${name} the owner?`,
-							description:
-								'They get full control, including single sign-on, billing and deleting the workspace. You become an admin, and only they can hand it back.',
-							confirmText: 'Transfer ownership',
-							typeToConfirm: person.email,
-							onConfirm: () => transfer.mutateAsync({ newOwnerId: person.id })
-						})
-					)
+					confirm({
+						title: `Make ${name} the owner?`,
+						description:
+							'They get full control, including single sign-on, billing and deleting the workspace. You become an admin, and only they can hand it back.',
+						confirmText: 'Transfer ownership',
+						typeToConfirm: person.email,
+						onConfirm: () => transfer.mutateAsync({ newOwnerId: person.id })
+					})
 			});
 		}
 		if (canManage) {
@@ -151,7 +148,7 @@
 								confirmText: 'Deactivate',
 								onConfirm: () => deactivate.mutateAsync({ id: person.id })
 							})
-						: whenFresh(() => reactivate.mutate({ id: person.id }))
+						: reactivate.mutate({ id: person.id })
 			});
 			actions.push({
 				title: 'Unlink sign-in providers',
@@ -159,34 +156,29 @@
 					'For someone their provider gave a new identity. They are signed out and link again at their next sign-in.',
 				label: 'Unlink',
 				onClick: () =>
-					whenFresh(() =>
-						confirm({
-							title: `Unlink the sign-in providers of ${name}?`,
-							description:
-								'Whoever holds this address at the provider gets this account at the next sign-in. If they left, delete the account instead.',
-							confirmText: 'Unlink',
-							onConfirm: () => clearIdentities.mutateAsync({ id: person.id })
-						})
-					)
+					confirm({
+						title: `Unlink the sign-in providers of ${name}?`,
+						description:
+							'Whoever holds this address at the provider gets this account at the next sign-in. If they left, delete the account instead.',
+						confirmText: 'Unlink',
+						onConfirm: () => clearIdentities.mutateAsync({ id: person.id })
+					})
 			});
 			actions.push({
 				title: 'Delete account',
 				description:
 					'Their access ends right away and cannot be restored. Inviting them again starts a new account.',
 				label: 'Delete',
-				onClick: () =>
-					whenFresh(
-						async () =>
-							void confirm({
-								title: `Delete ${name}?`,
-								description: await userDeleteWarning(person.id),
-								confirmText: 'Delete',
-								onConfirm: async () => {
-									await remove.mutateAsync({ id: person.id });
-									sheet.close();
-								}
-							})
-					)
+				onClick: async () =>
+					void confirm({
+						title: `Delete ${name}?`,
+						description: await userDeleteWarning(person.id),
+						confirmText: 'Delete',
+						onConfirm: async () => {
+							await remove.mutateAsync({ id: person.id });
+							sheet.close();
+						}
+					})
 			});
 		}
 		return actions;
@@ -243,7 +235,7 @@
 						<RolePicker
 							value={person.role}
 							disabled={!canManage || updateRole.isPending}
-							onChange={(role) => whenFresh(() => changeRole(role))}
+							onChange={changeRole}
 						/>
 					{/key}
 				{/if}

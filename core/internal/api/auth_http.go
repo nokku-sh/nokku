@@ -14,11 +14,14 @@ func registerAuthRoutes(mux *http.ServeMux, svc *iam.Service) {
 	public := chain(limit)
 	session := chain(limit, svc.Middleware)
 	signedIn := chain(limit, svc.Middleware, svc.RequireLogin)
+	fromApp := chain(limit, svc.Middleware, svc.RequireLogin, svc.RequireSameOrigin)
 	// A route that adds a way in needs a session from the last 10 minutes.
-	fresh := chain(limit, svc.Middleware, svc.RequireLogin, svc.RequireFresh)
+	fresh := chain(limit, svc.Middleware, svc.RequireLogin, svc.RequireSameOrigin, svc.RequireFresh)
 
 	mux.Handle("POST /passkey/login/begin", public(svc.Passkey.BeginLogin))
 	mux.Handle("POST /passkey/login/finish", public(svc.Passkey.FinishLogin))
+	mux.Handle("POST /passkey/step-up/begin", signedIn(svc.Passkey.BeginStepUp))
+	mux.Handle("POST /passkey/step-up/finish", signedIn(svc.Passkey.FinishStepUp))
 	mux.Handle("POST /passkey/register/begin", fresh(svc.Passkey.BeginRegistration))
 	// Finishing needs the ceremony the fresh begin started.
 	mux.Handle("POST /passkey/register/finish", session(svc.Passkey.FinishRegistration))
@@ -34,6 +37,7 @@ func registerAuthRoutes(mux *http.ServeMux, svc *iam.Service) {
 
 	mux.HandleFunc("GET /oidc/login", svc.OIDC.Login)
 	mux.Handle("GET /oidc/link", fresh(svc.OIDC.Link))
+	mux.Handle("GET /oidc/step-up", fromApp(svc.OIDC.StepUp))
 	mux.HandleFunc("GET /oidc/callback", svc.OIDC.Callback)
 
 	// SCIM has no session, the workspace-scoped token is the only gate.

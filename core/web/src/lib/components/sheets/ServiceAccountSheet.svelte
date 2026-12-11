@@ -4,7 +4,6 @@
 		serviceAccount as saApi,
 		serviceAccountDeleteWarning
 	} from '#lib/api/service_account.svelte.js';
-	import { whenFresh } from '#lib/api/auth.svelte.js';
 	import { user } from '#lib/api/user.svelte.js';
 	import RolePicker from '#lib/components/access/RolePicker.svelte';
 	import { SERVICE_ACCOUNT_MAX_ROLE } from '#lib/roles.js';
@@ -193,11 +192,7 @@
 					</Empty.Header>
 					{#if can.edit}
 						<Empty.Content>
-							<Button
-								size="sm"
-								variant="outline"
-								onclick={() => whenFresh(() => (tokenOpen = true))}
-							>
+							<Button size="sm" variant="outline" onclick={() => (tokenOpen = true)}>
 								<Plus data-icon="inline-start" />
 								Create token
 							</Button>
@@ -207,7 +202,7 @@
 			{:else}
 				{#if can.edit}
 					<div class="flex justify-end">
-						<Button size="sm" variant="outline" onclick={() => whenFresh(() => (tokenOpen = true))}>
+						<Button size="sm" variant="outline" onclick={() => (tokenOpen = true)}>
 							<Plus data-icon="inline-start" />
 							New token
 						</Button>
@@ -259,11 +254,10 @@
 					max={SERVICE_ACCOUNT_MAX_ROLE}
 					machine
 					disabled={!can.edit}
-					onChange={(role) =>
-						whenFresh(() => {
-							model.role = role;
-							save();
-						})}
+					onChange={(role) => {
+						model.role = role;
+						save();
+					}}
 				/>
 			</Section>
 
@@ -301,8 +295,7 @@
 				icon={Ban}
 				description="They go on every certificate this account gets."
 			>
-				<!-- A change here takes a recent sign-in, so that comes before anything is typed. -->
-				<Field.Group class="gap-4" onfocusin={() => whenFresh(() => {})}>
+				<Field.Group class="gap-4">
 					<Field.Field>
 						<Field.Label for="sa-force-command">Force a command</Field.Label>
 						<Input

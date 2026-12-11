@@ -43,8 +43,7 @@ var tokenKinds = map[actor.Kind]crypto.TokenKind{
 	actor.KindSCIM:           crypto.TokenSCIM,
 }
 
-// errSignInAgain is a session too old, RequireRecentSignIn ended it already.
-var errSignInAgain = errors.New("sign in again to continue")
+var errNotFresh = errors.New("confirm it is you to continue")
 
 type TokenParams struct {
 	// SubjectID is the user, service account or daemon, empty for SCIM.
@@ -362,17 +361,31 @@ func (s *Service) FreshFor(tok *db.AccessToken) time.Duration {
 }
 
 // RequireRecentSignIn stops a stolen cookie becoming a lasting passkey or
-// address. An old session ends here, or the sign-in page would send it back.
+// address.
 func (s *Service) RequireRecentSignIn(ctx context.Context) error {
 	tok, ok := CurrentToken(ctx)
-	if !ok || tok.Kind != string(actor.KindUser) {
-		return errSignInAgain
+	if !ok || s.FreshFor(&tok) == 0 {
+		return errNotFresh
 	}
-	if s.FreshFor(&tok) > 0 {
-		return nil
+	return nil
+}
+
+// stepUp swaps the browser's session of u for a fresh one, so a stolen copy of
+// the old cookie never turns fresh.
+func (s *Service) stepUp(ctx context.Context, header http.Header, u *db.User, method Method) (*http.Cookie, error) {
+	_, old, err := s.AuthenticateToken(ctx, s.cookieValue(header, sessionCookieName), crypto.TokenSession)
+	if err != nil {
+		return nil, err
 	}
-	if err := s.conn.Tenant().DeleteAccessToken(ctx, tok.ID); err != nil {
-		return err
+	if deref(old.SubjectID) != u.ID {
+		return nil, errNotFresh
 	}
-	return errSignInAgain
+	cookie, err := s.completeLogin(ctx, u, method)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.conn.Tenant().DeleteAccessToken(ctx, old.ID); err != nil {
+		return nil, err
+	}
+	return cookie, nil
 }

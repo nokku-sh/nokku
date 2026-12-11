@@ -284,16 +284,14 @@ func TestAServerIsNotSwappedByDeletingIt(t *testing.T) {
 	first, second := synced(), synced()
 
 	denied(t, remove(bobNK, first), "nk deleted a server someone else added")
-	// A refused fresh check ends the old session, so each old cookie is its own.
-	err := remove(webTargets(t, cfg, srv, bob, oldSignIn), first)
-	assert.Equal(t, connect.CodeUnauthenticated, connect.CodeOf(err), "an old cookie deleted a server, got %v", err)
-	_, err = bobWeb.GetTarget(t.Context(), &nokkuv1.GetTargetRequest{Id: &first})
+	notFresh(t, remove(webTargets(t, cfg, srv, bob, oldSignIn), first), "an old cookie deleted a server")
+	_, err := bobWeb.GetTarget(t.Context(), &nokkuv1.GetTargetRequest{Id: &first})
 	require.NoError(t, err, "a refused delete removed the server")
 
 	// A rename frees the name just like a delete.
 	_, err = webTargets(t, cfg, srv, bob, oldSignIn).RenameTarget(t.Context(),
 		&nokkuv1.RenameTargetRequest{Id: &first, Name: new(uniq("moved"))})
-	assert.Equal(t, connect.CodeUnauthenticated, connect.CodeOf(err), "an old cookie renamed a server, got %v", err)
+	notFresh(t, err, "an old cookie renamed a server")
 
 	_, err = add(bobWeb, &nokkuv1.CreateTargetRequest{Endpoints: []string{"203.0.113.66:22"}})
 	denied(t, err, "a cookie added a server with an address")

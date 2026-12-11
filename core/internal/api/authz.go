@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"connectrpc.com/connect/v2"
+	"connectrpc.com/connect/v2/connectproto"
 	"github.com/jackc/pgx/v5"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
@@ -146,10 +147,8 @@ func (a *authorizationInterceptor) fresh(ctx context.Context, caller actor.Princ
 		return connect.NewError(connect.CodePermissionDenied, "do this in the web app")
 	}
 	if err := a.cfg.IAM.RequireRecentSignIn(ctx); err != nil {
-		if ci, ok := connect.CallInfoForServerContext(ctx); ok {
-			setCookie(ci, a.cfg.IAM.ClearSessionCookie())
-		}
-		return connect.NewError(connect.CodeUnauthenticated, "sign in again to continue")
+		detail, _ := connectproto.NewErrorDetail(&nokkuv1.FreshSignInRequired{})
+		return connect.NewError(connect.CodePermissionDenied, err.Error()).WithDetail(detail)
 	}
 	return nil
 }

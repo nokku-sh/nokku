@@ -4,7 +4,6 @@
 	import { XIcon } from '@lucide/svelte';
 	import { slide } from 'svelte/transition';
 	import { confirm } from '#lib/hooks/index.js';
-	import { whenFresh } from '#lib/api/auth.svelte.js';
 	import type { BulkAction } from './types';
 
 	type Props<TData> = {
@@ -17,10 +16,6 @@
 		onClear?: () => void;
 	};
 	let { items, actions, count, onClear }: Props<T> = $props();
-
-	function run(action: BulkAction<T>) {
-		return action.fresh ? whenFresh(() => void ask(action)) : ask(action);
-	}
 
 	// A cancelled confirm keeps the selection, so the user can try again.
 	async function ask(action: BulkAction<T>) {
@@ -59,7 +54,7 @@
 						variant={action.variant ?? 'ghost'}
 						size="sm"
 						class={action.class}
-						onclick={() => run(action)}
+						onclick={() => ask(action)}
 						disabled={action.disabled}
 					>
 						{#if action.icon}

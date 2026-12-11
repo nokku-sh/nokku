@@ -2,7 +2,6 @@ import { MAX_PAGE_SIZE } from '#lib/config.js';
 import { type Daemon, DaemonService } from '#lib/gen/nokku/v1/daemon_pb.js';
 import { confirm } from '#lib/hooks/index.js';
 import { useMutation, useQuery } from '#lib/query/index.js';
-import { whenFresh } from './auth.svelte';
 import { target } from './targets.svelte';
 import { plural, useBulkMutation } from './bulk';
 import { addSession, TerminalSession } from './terminal.svelte';
@@ -43,17 +42,15 @@ export function useDaemonReview() {
 		approving: (id: string) => approve.isPending && approve.variables?.id === id,
 		approve: (d: Pick<Daemon, 'id'>) => approve.mutateAsync({ id: d.id }),
 		reject(d: Pick<Daemon, 'id' | 'name'>, done?: () => void) {
-			void whenFresh(() =>
-				confirm({
-					title: `Reject ${d.name}?`,
-					description: 'The server and its daemon are removed. The host has to enroll again.',
-					confirmText: 'Reject',
-					onConfirm: async () => {
-						await remove.mutateAsync({ id: d.id });
-						done?.();
-					}
-				})
-			);
+			void confirm({
+				title: `Reject ${d.name}?`,
+				description: 'The server and its daemon are removed. The host has to enroll again.',
+				confirmText: 'Reject',
+				onConfirm: async () => {
+					await remove.mutateAsync({ id: d.id });
+					done?.();
+				}
+			});
 		}
 	};
 }

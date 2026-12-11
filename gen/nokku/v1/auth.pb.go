@@ -691,6 +691,44 @@ func (x *ExchangeWorkloadTokenResponse) GetExpiresAt() *timestamppb.Timestamp {
 	return nil
 }
 
+// FreshSignInRequired rides on a PermissionDenied for a call marked fresh. The
+// session is still good, a sign-in in place makes it fresh.
+type FreshSignInRequired struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FreshSignInRequired) Reset() {
+	*x = FreshSignInRequired{}
+	mi := &file_nokku_v1_auth_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FreshSignInRequired) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FreshSignInRequired) ProtoMessage() {}
+
+func (x *FreshSignInRequired) ProtoReflect() protoreflect.Message {
+	mi := &file_nokku_v1_auth_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FreshSignInRequired.ProtoReflect.Descriptor instead.
+func (*FreshSignInRequired) Descriptor() ([]byte, []int) {
+	return file_nokku_v1_auth_proto_rawDescGZIP(), []int{15}
+}
+
 var File_nokku_v1_auth_proto protoreflect.FileDescriptor
 
 const file_nokku_v1_auth_proto_rawDesc = "" +
@@ -728,7 +766,8 @@ const file_nokku_v1_auth_proto_rawDesc = "" +
 	"\x1dExchangeWorkloadTokenResponse\x12!\n" +
 	"\faccess_token\x18\x01 \x01(\tR\vaccessToken\x129\n" +
 	"\n" +
-	"expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt2\xbc\x05\n" +
+	"expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"\x15\n" +
+	"\x13FreshSignInRequired2\xbc\x05\n" +
 	"\vAuthService\x12a\n" +
 	"\x10RequestMagicLink\x12!.nokku.v1.RequestMagicLinkRequest\x1a\".nokku.v1.RequestMagicLinkResponse\"\x06\xc2\xf3\x18\x02\b\x01\x12a\n" +
 	"\x10ConsumeMagicLink\x12!.nokku.v1.ConsumeMagicLinkRequest\x1a\".nokku.v1.ConsumeMagicLinkResponse\"\x06\xc2\xf3\x18\x02\b\x01\x12C\n" +
@@ -751,7 +790,7 @@ func file_nokku_v1_auth_proto_rawDescGZIP() []byte {
 	return file_nokku_v1_auth_proto_rawDescData
 }
 
-var file_nokku_v1_auth_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
+var file_nokku_v1_auth_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
 var file_nokku_v1_auth_proto_goTypes = []any{
 	(*RequestMagicLinkRequest)(nil),       // 0: nokku.v1.RequestMagicLinkRequest
 	(*RequestMagicLinkResponse)(nil),      // 1: nokku.v1.RequestMagicLinkResponse
@@ -768,13 +807,14 @@ var file_nokku_v1_auth_proto_goTypes = []any{
 	(*CancelEmailChangeResponse)(nil),     // 12: nokku.v1.CancelEmailChangeResponse
 	(*ExchangeWorkloadTokenRequest)(nil),  // 13: nokku.v1.ExchangeWorkloadTokenRequest
 	(*ExchangeWorkloadTokenResponse)(nil), // 14: nokku.v1.ExchangeWorkloadTokenResponse
-	(*User)(nil),                          // 15: nokku.v1.User
-	(*timestamppb.Timestamp)(nil),         // 16: google.protobuf.Timestamp
+	(*FreshSignInRequired)(nil),           // 15: nokku.v1.FreshSignInRequired
+	(*User)(nil),                          // 16: nokku.v1.User
+	(*timestamppb.Timestamp)(nil),         // 17: google.protobuf.Timestamp
 }
 var file_nokku_v1_auth_proto_depIdxs = []int32{
-	15, // 0: nokku.v1.ConsumeMagicLinkResponse.user:type_name -> nokku.v1.User
+	16, // 0: nokku.v1.ConsumeMagicLinkResponse.user:type_name -> nokku.v1.User
 	8,  // 1: nokku.v1.GetLoginOptionsResponse.providers:type_name -> nokku.v1.SSOProviderInfo
-	16, // 2: nokku.v1.ExchangeWorkloadTokenResponse.expires_at:type_name -> google.protobuf.Timestamp
+	17, // 2: nokku.v1.ExchangeWorkloadTokenResponse.expires_at:type_name -> google.protobuf.Timestamp
 	0,  // 3: nokku.v1.AuthService.RequestMagicLink:input_type -> nokku.v1.RequestMagicLinkRequest
 	2,  // 4: nokku.v1.AuthService.ConsumeMagicLink:input_type -> nokku.v1.ConsumeMagicLinkRequest
 	4,  // 5: nokku.v1.AuthService.Logout:input_type -> nokku.v1.LogoutRequest
@@ -809,7 +849,7 @@ func file_nokku_v1_auth_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_nokku_v1_auth_proto_rawDesc), len(file_nokku_v1_auth_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   15,
+			NumMessages:   16,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

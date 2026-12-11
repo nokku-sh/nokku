@@ -8,7 +8,7 @@ export type DaemonRule = keyof Pick<
 export type RuleValues = Partial<Record<DaemonRule, boolean>>;
 
 /**
- * The SSH rules a daemon follows, named the same on the daemon and in the defaults new ones start with. A fresh rule
+ * The SSH rules a daemon follows, named the same on the daemon and in the defaults new ones start with. A safeguard
  * works against whoever is logged in, so it takes a recent sign-in to change and goes through the safeguards call.
  * The directive is what sshd_config calls the same thing.
  */
@@ -17,14 +17,14 @@ export const daemonRules: {
 	title: string;
 	description: string;
 	directive?: string;
-	fresh?: boolean;
+	safeguard?: boolean;
 }[] = [
 	{
 		key: 'recordSessions',
 		title: 'Record sessions',
 		description:
 			'Keep an encrypted recording of every SSH session for playback. People who log in are told.',
-		fresh: true
+		safeguard: true
 	},
 	{
 		key: 'allowForwarding',
@@ -49,7 +49,7 @@ export const daemonRules: {
 		title: 'End processes on revoke',
 		description:
 			'When access ends, what the person left running is killed, like tmux or a background job. A server without cgroups only closes the connection.',
-		fresh: true
+		safeguard: true
 	}
 ];
 

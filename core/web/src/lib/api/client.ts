@@ -1,11 +1,12 @@
 import { createConnectTransport } from '@connectrpc/connect-web';
 import { MutationCache, QueryCache, QueryClient } from '@tanstack/svelte-query';
 import { browser } from '$app/env';
-import { Code, ConnectError } from '@connectrpc/connect';
+import { Code, ConnectError, type Interceptor } from '@connectrpc/connect';
 import { toast } from 'svelte-sonner';
 import { returnTo } from '#lib/store.svelte.js';
 import { connection } from './connection.svelte';
 import { formatConnectError } from './error-formatter';
+import { needsStepUp, stepUp } from './step-up';
 
 // LIVE is how often a view that shows live state, like who is online or waiting, asks again on the tab in front.
 export const LIVE = 15_000;
@@ -63,11 +64,12 @@ export const queryClient = new QueryClient({
 		},
 		onError: (error) => {
 			if (!(error instanceof ConnectError)) return;
-			// A step-up call ends an old session, sign in again lands back on this page.
 			if (error.code === Code.Unauthenticated) {
 				handleSessionExpired();
 				return;
 			}
+			// The person cancelled the step-up dialog.
+			if (error.code === Code.Canceled) return;
 			if (connection.failed(error)) {
 				toast.error("Can't reach Nokku", {
 					description: 'The change may not have gone through. Check once it is back.',
@@ -91,18 +93,28 @@ export function leave(path = '/login') {
 	window.location.assign(path);
 }
 
-// back is where signing in again lands, this page by default.
-export function handleSessionExpired(back?: string) {
+export function handleSessionExpired() {
 	if (!browser || publicPaths.some((p) => window.location.pathname.startsWith(p))) return;
 
-	const path = back ?? window.location.pathname + window.location.search;
+	const path = window.location.pathname + window.location.search;
 	returnTo.current = path === '/' ? null : { path, at: Date.now() };
 	leave();
 }
+
+const retryAfterStepUp: Interceptor = (next) => async (req) => {
+	try {
+		return await next(req);
+	} catch (err) {
+		if (!needsStepUp(err)) throw err;
+		if (!(await stepUp())) throw new ConnectError('cancelled', Code.Canceled);
+		return next(req);
+	}
+};
 
 export const authTransport = createConnectTransport({
 	baseUrl: '/',
 	useHttpGet: true,
 	fetch: (input, init) => fetch(input, { ...init, credentials: 'include' }),
-	jsonOptions: { ignoreUnknownFields: true }
+	jsonOptions: { ignoreUnknownFields: true },
+	interceptors: [retryAfterStepUp]
 });

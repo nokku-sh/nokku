@@ -369,7 +369,7 @@ func TestHostedDeleteWorkspace(t *testing.T) {
 
 	old, token := signIn()
 	ageSession(t, old.ID, oldSignIn)
-	assert.Equal(t, connect.CodeUnauthenticated, connect.CodeOf(remove(token)), "an old sign-in deletes nothing")
+	notFresh(t, remove(token), "an old sign-in deleted the workspace")
 	require.Equal(t, http.StatusOK, instanceInfoStatus(t, srv))
 
 	_, token = signIn()

@@ -15,14 +15,12 @@ export function bulkDelete<T>(opts: {
 	description?: string;
 	/** Asks to type the count first, for deletes that are hard to undo. */
 	typed?: boolean;
-	fresh?: boolean;
 	run: (selected: T[]) => unknown;
 }): BulkAction<T> {
 	const { name, skip } = opts;
 	const rows = (selected: T[]) => (skip ? selected.filter((item) => !skip(item)) : selected);
 	return {
 		label: 'Delete',
-		fresh: opts.fresh,
 		icon: Trash,
 		variant: 'destructive',
 		show: (selected) => rows(selected).length > 0,

@@ -2,6 +2,7 @@
 	import { auth } from '#lib/api/auth.svelte.js';
 	import { credentials } from '#lib/api/credential.svelte.js';
 	import { registerPasskey } from '#lib/api/passkey.js';
+	import { ensureFresh } from '#lib/api/step-up.js';
 	import { user } from '#lib/api/user.svelte.js';
 	import { OIDCIcon } from '#lib/assets/index.js';
 	import { Badge } from '#lib/components/ext/badge/index.js';
@@ -42,6 +43,11 @@
 		(options.data?.providers ?? []).filter((p) => !linked.some((c) => c.provider === p.id))
 	);
 
+	async function link(provider: string) {
+		const query = new URLSearchParams({ provider, return_to: '/profile/security' });
+		if (await ensureFresh()) location.assign(`/oidc/link?${query}`);
+	}
+
 	let managing = $state(false);
 	let adding = $state(false);
 
@@ -52,6 +58,7 @@
 		}
 		adding = true;
 		try {
+			if (!(await ensureFresh())) return;
 			await registerPasskey();
 			toast.success('Passkey added');
 			await all.refetch();
@@ -171,12 +178,7 @@
 							</Tooltip.Root>
 						{/each}
 						{#each linkable as p (p.id)}
-							<Button
-								size="sm"
-								variant="ghost"
-								href={`/oidc/link?provider=${encodeURIComponent(p.id)}&return_to=/profile/security`}
-								data-sveltekit-reload
-							>
+							<Button size="sm" variant="ghost" onclick={() => link(p.id)}>
 								Link {p.name || p.id}
 							</Button>
 						{/each}

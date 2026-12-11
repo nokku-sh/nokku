@@ -90,22 +90,29 @@ func (s *Service) RequireLogin(next http.Handler) http.Handler {
 	})
 }
 
-// RequireFresh stops a stolen cookie adding a lasting way in. A GET must come
-// from the app, the Lax cookie rides on any navigation and would end a session.
-func (s *Service) RequireFresh(next http.Handler) http.Handler {
+// RequireSameOrigin refuses a GET another site started. The Lax cookie rides on
+// any navigation, so another site could start a flow for the signed-in person.
+func (s *Service) RequireSameOrigin(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if (r.Method == http.MethodGet || r.Method == http.MethodHead) &&
 			r.Header.Get("Sec-Fetch-Site") != "same-origin" {
 			writeError(w, http.StatusForbidden, "open this from the app")
 			return
 		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// RequireFresh stops a stolen cookie adding a lasting way in. The web app makes
+// the session fresh before it starts these routes.
+func (s *Service) RequireFresh(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if err := s.RequireRecentSignIn(r.Context()); err != nil {
-			http.SetCookie(w, s.ClearSessionCookie())
 			if r.Method == http.MethodGet {
-				http.Redirect(w, r, "/login", http.StatusSeeOther)
+				fail(w, r, err.Error())
 				return
 			}
-			writeError(w, http.StatusUnauthorized, "sign in again to continue")
+			writeError(w, http.StatusForbidden, err.Error())
 			return
 		}
 		next.ServeHTTP(w, r)

@@ -18,6 +18,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/nokku-sh/nokku/core/internal/actor"
+	nkcrypto "github.com/nokku-sh/nokku/core/internal/crypto"
 	"github.com/nokku-sh/nokku/core/internal/db"
 	"github.com/nokku-sh/nokku/core/internal/iam"
 )
@@ -68,10 +69,15 @@ func (d *passkeyDevice) attest(t *testing.T, begin *httptest.ResponseRecorder) s
 func (d *passkeyDevice) assertion(t *testing.T, svc *iam.Service, ws actor.Workspace) (string, []*http.Cookie) {
 	t.Helper()
 	begin := post(anon(t.Context(), ws), svc.Passkey.BeginLogin, "", nil)
+	return d.answer(t, begin), begin.Result().Cookies()
+}
+
+func (d *passkeyDevice) answer(t *testing.T, begin *httptest.ResponseRecorder) string {
+	t.Helper()
 	require.Equal(t, http.StatusOK, begin.Code, begin.Body.String())
 	options, err := virtualwebauthn.ParseAssertionOptions(begin.Body.String())
 	require.NoError(t, err)
-	return virtualwebauthn.CreateAssertionResponse(d.rp, d.auth, d.cred, *options), begin.Result().Cookies()
+	return virtualwebauthn.CreateAssertionResponse(d.rp, d.auth, d.cred, *options)
 }
 
 // enroll makes a member and adds the device's passkey, like the profile page.
@@ -142,8 +148,7 @@ func TestPasskeyLoginRefusesForgedAnswers(t *testing.T) {
 }
 
 // A stolen cookie must not become a passkey. A session from more than a few
-// minutes ago signs in again first, and ends, so the sign-in page lets the
-// browser in.
+// minutes ago confirms it is the person first, and stays.
 func TestPasskeyRegistrationNeedsARecentSignIn(t *testing.T) {
 	e := newTestEnv(t)
 	o := e.org(t)
@@ -156,8 +161,65 @@ func TestPasskeyRegistrationNeedsARecentSignIn(t *testing.T) {
 	ctx := iam.ContextWithToken(as(t.Context(), o.ws, alice), *sess)
 
 	begin := post(ctx, e.svc.RequireFresh(http.HandlerFunc(e.svc.Passkey.BeginRegistration)).ServeHTTP, "", nil)
-	assert.Equal(t, http.StatusUnauthorized, begin.Code, begin.Body.String())
-	assert.Zero(t, e.sessions(t, o.ws, alice.ID), "the old session lives on")
+	assert.Equal(t, http.StatusForbidden, begin.Code, begin.Body.String())
+	assert.Equal(t, 1, e.sessions(t, o.ws, alice.ID), "the old session ended")
+}
+
+// A step-up swaps the session for a fresh one, so a copy of the old cookie
+// stays stale.
+func TestPasskeyStepUpSwapsTheSession(t *testing.T) {
+	e := newTestEnv(t)
+	d := newPasskeyDevice()
+	o := e.org(t)
+	alice := d.enroll(t, e, o.ws, "alice@"+testDomain())
+	_, old := e.session(t, o.ws, alice, actor.KindUser)
+	ctx := as(t.Context(), o.ws, alice)
+	cookie := &http.Cookie{Name: sessionCookieName, Value: old}
+
+	begin := post(ctx, e.svc.Passkey.BeginStepUp, "", []*http.Cookie{cookie})
+	finish := post(ctx, e.svc.Passkey.FinishStepUp, d.answer(t, begin), append(begin.Result().Cookies(), cookie))
+	require.Equal(t, http.StatusOK, finish.Code, finish.Body.String())
+	wantSwapped(t, e.svc, o.ws, finish, alice.ID, old)
+	assert.Equal(t, 1, e.sessions(t, o.ws, alice.ID))
+}
+
+// wantSwapped checks that rec set a fresh session for userID in place of old.
+func wantSwapped(
+	t *testing.T,
+	svc *iam.Service,
+	ws actor.Workspace,
+	rec *httptest.ResponseRecorder,
+	userID, old string,
+) {
+	t.Helper()
+	i := slices.IndexFunc(rec.Result().Cookies(), func(c *http.Cookie) bool {
+		return c.Name == sessionCookieName && c.Value != ""
+	})
+	require.NotEqual(t, -1, i, "the step-up set no session cookie")
+	_, tok, err := svc.AuthenticateToken(anon(t.Context(), ws), rec.Result().Cookies()[i].Value, nkcrypto.TokenSession)
+	require.NoError(t, err, "the new session does not sign in")
+	assert.Equal(t, userID, *tok.SubjectID)
+	assert.Positive(t, svc.FreshFor(&tok), "the new session is not fresh")
+	_, _, err = svc.AuthenticateToken(anon(t.Context(), ws), old, nkcrypto.TokenSession)
+	require.Error(t, err, "the old session still signs in")
+}
+
+// Only the signed-in person's own passkey makes their session fresh.
+func TestPasskeyStepUpTakesOnlyTheOwnPasskey(t *testing.T) {
+	e := newTestEnv(t)
+	o := e.org(t)
+	alice := newPasskeyDevice().enroll(t, e, o.ws, "alice@"+testDomain())
+	bobs := newPasskeyDevice()
+	bobs.enroll(t, e, o.ws, "bob@"+testDomain())
+	_, old := e.session(t, o.ws, alice, actor.KindUser)
+	ctx := as(t.Context(), o.ws, alice)
+	cookie := &http.Cookie{Name: sessionCookieName, Value: old}
+
+	begin := post(ctx, e.svc.Passkey.BeginStepUp, "", []*http.Cookie{cookie})
+	finish := post(ctx, e.svc.Passkey.FinishStepUp, bobs.answer(t, begin), append(begin.Result().Cookies(), cookie))
+	assert.Equal(t, http.StatusBadRequest, finish.Code, finish.Body.String())
+	_, _, err := e.svc.AuthenticateToken(anon(t.Context(), o.ws), old, nkcrypto.TokenSession)
+	assert.NoError(t, err, "a refused step-up ended the session")
 }
 
 // A ceremony belongs to the account that started it, and neither it nor the

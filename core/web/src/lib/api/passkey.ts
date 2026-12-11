@@ -87,7 +87,6 @@ export async function registerPasskey(): Promise<void> {
 	});
 
 	if (!beginResponse.ok) {
-		// A session too old to add a passkey has ended. Signing in again comes back to this page.
 		if (beginResponse.status === 401) handleSessionExpired();
 		await fail(beginResponse, 'Failed to begin registration');
 	}
@@ -140,8 +139,12 @@ export async function registerPasskey(): Promise<void> {
 	}
 }
 
-export async function loginWithPasskey(): Promise<void> {
-	const beginResponse = await fetch('/passkey/login/begin', {
+export const loginWithPasskey = () => assertPasskey('/passkey/login');
+
+export const stepUpWithPasskey = () => assertPasskey('/passkey/step-up');
+
+async function assertPasskey(path: string): Promise<void> {
+	const beginResponse = await fetch(`${path}/begin`, {
 		method: 'POST',
 		credentials: 'include'
 	});
@@ -185,7 +188,7 @@ export async function loginWithPasskey(): Promise<void> {
 		}
 	};
 
-	const finishResponse = await fetch('/passkey/login/finish', {
+	const finishResponse = await fetch(`${path}/finish`, {
 		method: 'POST',
 		credentials: 'include',
 		headers: { 'Content-Type': 'application/json' },

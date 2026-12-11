@@ -39,6 +39,7 @@ type authorizeState struct {
 	PKCEVerifier string `json:"pkce_verifier"`
 	ReturnTo     string `json:"return_to,omitempty"`
 	LinkUserID   string `json:"link_user_id,omitempty"`
+	StepUp       bool   `json:"step_up,omitempty"`
 }
 
 type oidcIdentity struct {
@@ -67,7 +68,7 @@ func newOIDCFlow(svc *Service) *oidcFlow {
 
 // Login signs in. It never links, whatever session the browser holds.
 func (h *oidcFlow) Login(w http.ResponseWriter, r *http.Request) {
-	h.begin(w, r, "")
+	h.begin(w, r, authorizeState{})
 }
 
 // Link runs on a route that takes only a fresh session from the app itself.
@@ -77,10 +78,15 @@ func (h *oidcFlow) Link(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, "link refused")
 		return
 	}
-	h.begin(w, r, userID)
+	h.begin(w, r, authorizeState{LinkUserID: userID})
 }
 
-func (h *oidcFlow) begin(w http.ResponseWriter, r *http.Request, linkUserID string) {
+// StepUp makes the session fresh through an identity the person already has.
+func (h *oidcFlow) StepUp(w http.ResponseWriter, r *http.Request) {
+	h.begin(w, r, authorizeState{StepUp: true})
+}
+
+func (h *oidcFlow) begin(w http.ResponseWriter, r *http.Request, st authorizeState) {
 	ctx := r.Context()
 	cfg, err := h.svc.loginProvider(ctx, r.URL.Query().Get("provider"))
 	if err != nil {
@@ -93,10 +99,8 @@ func (h *oidcFlow) begin(w http.ResponseWriter, r *http.Request, linkUserID stri
 		fail(w, r, "provider unavailable")
 		return
 	}
-	h.start(w, r, cfg, provider, authorizeState{
-		ReturnTo:   safeReturnTo(r.URL.Query().Get("return_to")),
-		LinkUserID: linkUserID,
-	})
+	st.ReturnTo = safeReturnTo(r.URL.Query().Get("return_to"))
+	h.start(w, r, cfg, provider, st)
 }
 
 func (h *oidcFlow) start(
@@ -152,6 +156,17 @@ func (h *oidcFlow) Callback(w http.ResponseWriter, r *http.Request) {
 	}
 
 	id := identityFrom(cfg, idToken, claims)
+	if st.StepUp {
+		cookie, err := h.stepUp(r.Context(), r.Header, id)
+		if err != nil {
+			slog.Warn("sso step-up rejected", "error", err, "provider", cfg.ProviderID)
+			fail(w, r, "wrong account")
+			return
+		}
+		http.SetCookie(w, cookie)
+		h.finish(w, r, flowID, st.ReturnTo)
+		return
+	}
 	id.LinkUserID = st.LinkUserID
 	u, linked, err := h.resolve(r.Context(), id)
 	if err != nil {
@@ -187,15 +202,32 @@ func (h *oidcFlow) Callback(w http.ResponseWriter, r *http.Request) {
 			http.SetCookie(w, c)
 		}
 	}
+	h.finish(w, r, flowID, st.ReturnTo)
+}
+
+func (h *oidcFlow) finish(w http.ResponseWriter, r *http.Request, flowID, returnTo string) {
 	h.svc.spendFlow(flowID)
 	http.SetCookie(w, h.svc.newCookie(flowCookieName, "", time.Unix(0, 0)))
 	// Re-sanitize, the value round-tripped through the cookie.
-	returnTo := safeReturnTo(st.ReturnTo)
-	if returnTo == "" {
-		returnTo = "/"
-	}
 	// #nosec G710 -- safeReturnTo only lets same-origin absolute paths through.
-	http.Redirect(w, r, returnTo, http.StatusSeeOther)
+	http.Redirect(w, r, cmp.Or(safeReturnTo(returnTo), "/"), http.StatusSeeOther)
+}
+
+// stepUp takes only an identity linked already, it never links one.
+func (h *oidcFlow) stepUp(ctx context.Context, header http.Header, id oidcIdentity) (*http.Cookie, error) {
+	q := h.svc.conn.Tenant()
+	cred, err := q.FindOIDCIdentity(ctx, &db.FindOIDCIdentityParams{ProviderID: id.ProviderID, Subject: id.Subject})
+	if err != nil {
+		return nil, err
+	}
+	u, err := q.GetUser(ctx, cred.UserID)
+	if err != nil {
+		return nil, err
+	}
+	if err := q.TouchOIDCIdentity(ctx, cred.ID); err != nil {
+		return nil, err
+	}
+	return h.svc.stepUp(ctx, header, u, MethodOIDC)
 }
 
 func (h *oidcFlow) verify(

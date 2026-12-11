@@ -2,7 +2,7 @@
 	import { WorkspaceRole } from '#lib/gen/nokku/v1/access_pb.js';
 	import { type User } from '#lib/gen/nokku/v1/user_pb.js';
 	import { page } from '$app/state';
-	import { auth, whenFresh } from '#lib/api/auth.svelte.js';
+	import { auth } from '#lib/api/auth.svelte.js';
 	import { userDeleteWarning, users } from '#lib/api/workspaces.svelte.js';
 	import { user } from '#lib/api/user.svelte.js';
 	import { assignableRoles, parseRole, roleIcon, roleLabel, roleSlug } from '#lib/roles.js';
@@ -31,7 +31,7 @@
 	import { Debounced } from 'runed';
 
 	const sheet = useSheet();
-	const create = useCreate({ fresh: true });
+	const create = useCreate();
 
 	const debounced = new Debounced(() => page.url.searchParams.get('q') || undefined, 500);
 
@@ -62,7 +62,6 @@
 			name: (u) => u.name || u.email,
 			skip: (u) => u.role === WorkspaceRole.OWNER || u.id === me.data?.id,
 			description: 'Their access ends right away. This cannot be undone.',
-			fresh: true,
 			run: (selected) => removeMany.mutateAsync(selected.map(({ id }) => ({ id })))
 		})
 	];
@@ -128,7 +127,7 @@
 														confirmText: 'Deactivate',
 														onConfirm: () => deactivate.mutateAsync({ id: u.id })
 													})
-												: whenFresh(() => reactivate.mutate({ id: u.id }))
+												: reactivate.mutate({ id: u.id })
 									}
 								])
 					],
@@ -138,7 +137,6 @@
 								title: `Delete ${u.name || u.email}?`,
 								description: () => userDeleteWarning(u.id),
 								confirmText: 'Delete',
-								fresh: true,
 								onDelete: () => remove.mutateAsync({ id: u.id })
 							}
 				});

@@ -2,89 +2,89 @@
 # browser sessions are the nokku_session cookie. cli is a device flow session of nk: as the cookie on
 # plain HTTP routes, as Authorization: DPoP with a proof on RPCs. old is signed in 11m ago.
 POST /passkey/register/begin | browser fresh | accepted | 200 | session kept
-POST /passkey/register/begin | browser old | refused | 401 sign in again to continue | session ended
+POST /passkey/register/begin | browser old | refused | 403 confirm it is you to continue | session kept
 POST /passkey/register/begin | cli | refused | 401 sign in to continue | session kept
 GET /oidc/link | browser fresh | accepted | 307 to the provider | session kept
-GET /oidc/link | browser old | refused | 303 to /login | session ended
+GET /oidc/link | browser old | refused | 303 to /sso-error?error=confirm+it+is+you+to+continue | session kept
 GET /oidc/link | cli | refused | 401 sign in to continue | session kept
 POST /auth/device/verify | browser fresh | accepted | 200 | session kept
-POST /auth/device/verify | browser old | refused | 401 sign in again to continue | session ended
+POST /auth/device/verify | browser old | refused | 403 confirm it is you to continue | session kept
 POST /auth/device/verify | cli | refused | 401 sign in to continue | session kept
 DaemonService.CreateSession | browser fresh | accepted | not_found: the requested resource was not found | session kept
-DaemonService.CreateSession | browser old | refused | unauthenticated: sign in again to continue | session ended
+DaemonService.CreateSession | browser old | refused | permission_denied: confirm it is you to continue | session kept
 DaemonService.CreateSession | cli | refused | permission_denied: do this in the web app | session kept
 AccountService.RequestEmailChange | browser fresh | accepted | ok | session kept
-AccountService.RequestEmailChange | browser old | refused | unauthenticated: sign in again to continue | session ended
+AccountService.RequestEmailChange | browser old | refused | permission_denied: confirm it is you to continue | session kept
 AccountService.RequestEmailChange | cli | refused | permission_denied: do this in the web app | session kept
 InvitationService.CreateInvitation | browser fresh | accepted | ok | session kept
-InvitationService.CreateInvitation | browser old | refused | unauthenticated: sign in again to continue | session ended
+InvitationService.CreateInvitation | browser old | refused | permission_denied: confirm it is you to continue | session kept
 InvitationService.CreateInvitation | cli | refused | permission_denied: do this in the web app | session kept
 CertificateService.RolloverCertificateAuthority | browser fresh | accepted | ok | session kept
-CertificateService.RolloverCertificateAuthority | browser old | refused | unauthenticated: sign in again to continue | session ended
+CertificateService.RolloverCertificateAuthority | browser old | refused | permission_denied: confirm it is you to continue | session kept
 CertificateService.RolloverCertificateAuthority | cli | refused | permission_denied: do this in the web app | session kept
 CertificateService.UpdateCertificateAuthority | browser fresh | accepted | ok | session kept
-CertificateService.UpdateCertificateAuthority | browser old | refused | unauthenticated: sign in again to continue | session ended
+CertificateService.UpdateCertificateAuthority | browser old | refused | permission_denied: confirm it is you to continue | session kept
 CertificateService.UpdateCertificateAuthority | cli | refused | permission_denied: do this in the web app | session kept
 ServiceAccountService.SetServiceAccountLimits | browser fresh | accepted | ok | session kept
-ServiceAccountService.SetServiceAccountLimits | browser old | refused | unauthenticated: sign in again to continue | session ended
+ServiceAccountService.SetServiceAccountLimits | browser old | refused | permission_denied: confirm it is you to continue | session kept
 ServiceAccountService.SetServiceAccountLimits | cli | refused | permission_denied: do this in the web app | session kept
 ServiceAccountService.SetServiceAccountRole | browser fresh | accepted | ok | session kept
-ServiceAccountService.SetServiceAccountRole | browser old | refused | unauthenticated: sign in again to continue | session ended
+ServiceAccountService.SetServiceAccountRole | browser old | refused | permission_denied: confirm it is you to continue | session kept
 ServiceAccountService.SetServiceAccountRole | cli | refused | permission_denied: do this in the web app | session kept
 WorkspaceService.UpdateUserRole | browser fresh | accepted | not_found: the requested resource was not found | session kept
-WorkspaceService.UpdateUserRole | browser old | refused | unauthenticated: sign in again to continue | session ended
+WorkspaceService.UpdateUserRole | browser old | refused | permission_denied: confirm it is you to continue | session kept
 WorkspaceService.UpdateUserRole | cli | refused | permission_denied: do this in the web app | session kept
 WorkspaceService.ReactivateUser | browser fresh | accepted | not_found: the requested resource was not found | session kept
-WorkspaceService.ReactivateUser | browser old | refused | unauthenticated: sign in again to continue | session ended
+WorkspaceService.ReactivateUser | browser old | refused | permission_denied: confirm it is you to continue | session kept
 WorkspaceService.ReactivateUser | cli | refused | permission_denied: do this in the web app | session kept
 DaemonService.SetDaemonSafeguards | browser fresh | accepted | not_found: the requested resource was not found | session kept
-DaemonService.SetDaemonSafeguards | browser old | refused | unauthenticated: sign in again to continue | session ended
+DaemonService.SetDaemonSafeguards | browser old | refused | permission_denied: confirm it is you to continue | session kept
 DaemonService.SetDaemonSafeguards | cli | refused | permission_denied: do this in the web app | session kept
 WorkspaceService.SetDefaultSafeguards | browser fresh | accepted | ok | session kept
-WorkspaceService.SetDefaultSafeguards | browser old | refused | unauthenticated: sign in again to continue | session ended
+WorkspaceService.SetDefaultSafeguards | browser old | refused | permission_denied: confirm it is you to continue | session kept
 WorkspaceService.SetDefaultSafeguards | cli | refused | permission_denied: do this in the web app | session kept
 WorkspaceService.SetEnforceSSO off | browser fresh | accepted | ok | session kept
-WorkspaceService.SetEnforceSSO off | browser old | refused | unauthenticated: sign in again to continue | session ended
+WorkspaceService.SetEnforceSSO off | browser old | refused | permission_denied: confirm it is you to continue | session kept
 WorkspaceService.SetEnforceSSO off | cli | refused | permission_denied: do this in the web app | session kept
 WorkspaceService.DeleteUser | browser fresh | accepted | not_found: the requested resource was not found | session kept
-WorkspaceService.DeleteUser | browser old | refused | unauthenticated: sign in again to continue | session ended
+WorkspaceService.DeleteUser | browser old | refused | permission_denied: confirm it is you to continue | session kept
 WorkspaceService.DeleteUser | cli | refused | permission_denied: do this in the web app | session kept
 TeamService.OpenTeamToSCIM | browser fresh | accepted | not_found: the requested resource was not found | session kept
-TeamService.OpenTeamToSCIM | browser old | refused | unauthenticated: sign in again to continue | session ended
+TeamService.OpenTeamToSCIM | browser old | refused | permission_denied: confirm it is you to continue | session kept
 TeamService.OpenTeamToSCIM | cli | refused | permission_denied: do this in the web app | session kept
 JoinTokenService.CreateJoinToken | browser fresh | accepted | ok | session kept
-JoinTokenService.CreateJoinToken | browser old | refused | unauthenticated: sign in again to continue | session ended
+JoinTokenService.CreateJoinToken | browser old | refused | permission_denied: confirm it is you to continue | session kept
 JoinTokenService.CreateJoinToken | cli | refused | permission_denied: do this in the web app | session kept
 ServiceAccountService.CreateServiceAccountToken | browser fresh | accepted | ok | session kept
-ServiceAccountService.CreateServiceAccountToken | browser old | refused | unauthenticated: sign in again to continue | session ended
+ServiceAccountService.CreateServiceAccountToken | browser old | refused | permission_denied: confirm it is you to continue | session kept
 ServiceAccountService.CreateServiceAccountToken | cli | refused | permission_denied: do this in the web app | session kept
 ServiceAccountService.AddServiceAccountFederation | browser fresh | accepted | ok | session kept
-ServiceAccountService.AddServiceAccountFederation | browser old | refused | unauthenticated: sign in again to continue | session ended
+ServiceAccountService.AddServiceAccountFederation | browser old | refused | permission_denied: confirm it is you to continue | session kept
 ServiceAccountService.AddServiceAccountFederation | cli | refused | permission_denied: do this in the web app | session kept
 ServiceAccountService.RemoveServiceAccountFederation | browser fresh | accepted | not_found: the requested resource was not found | session kept
-ServiceAccountService.RemoveServiceAccountFederation | browser old | refused | unauthenticated: sign in again to continue | session ended
+ServiceAccountService.RemoveServiceAccountFederation | browser old | refused | permission_denied: confirm it is you to continue | session kept
 ServiceAccountService.RemoveServiceAccountFederation | cli | refused | permission_denied: do this in the web app | session kept
 SCIMService.CreateSCIMToken | browser fresh | accepted | ok | session kept
-SCIMService.CreateSCIMToken | browser old | refused | unauthenticated: sign in again to continue | session ended
+SCIMService.CreateSCIMToken | browser old | refused | permission_denied: confirm it is you to continue | session kept
 SCIMService.CreateSCIMToken | cli | refused | permission_denied: do this in the web app | session kept
 TargetService.SetTargetEndpoints | browser fresh | accepted | not_found: the requested resource was not found | session kept
-TargetService.SetTargetEndpoints | browser old | refused | unauthenticated: sign in again to continue | session ended
+TargetService.SetTargetEndpoints | browser old | refused | permission_denied: confirm it is you to continue | session kept
 TargetService.SetTargetEndpoints | cli | refused | permission_denied: do this in the web app | session kept
 TargetService.RenameTarget | browser fresh | accepted | not_found: the requested resource was not found | session kept
-TargetService.RenameTarget | browser old | refused | unauthenticated: sign in again to continue | session ended
+TargetService.RenameTarget | browser old | refused | permission_denied: confirm it is you to continue | session kept
 TargetService.RenameTarget | cli | refused | permission_denied: do this in the web app | session kept
 TargetService.DeleteTarget | browser fresh | accepted | not_found: the requested resource was not found | session kept
-TargetService.DeleteTarget | browser old | refused | unauthenticated: sign in again to continue | session ended
+TargetService.DeleteTarget | browser old | refused | permission_denied: confirm it is you to continue | session kept
 TargetService.DeleteTarget | cli | accepted | not_found: the requested resource was not found | session kept
 TargetService.ForgetHostKey | browser fresh | accepted | not_found: the requested resource was not found | session kept
-TargetService.ForgetHostKey | browser old | refused | unauthenticated: sign in again to continue | session ended
+TargetService.ForgetHostKey | browser old | refused | permission_denied: confirm it is you to continue | session kept
 TargetService.ForgetHostKey | cli | refused | permission_denied: do this in the web app | session kept
 SSOService.PutSSOProvider | browser fresh | accepted | ok | session kept
-SSOService.PutSSOProvider | browser old | refused | unauthenticated: sign in again to continue | session ended
+SSOService.PutSSOProvider | browser old | refused | permission_denied: confirm it is you to continue | session kept
 SSOService.PutSSOProvider | cli | refused | permission_denied: do this in the web app | session kept
 WorkspaceService.TransferOwnership | browser fresh | accepted | not_found: the new owner must be an active user of this workspace | session kept
-WorkspaceService.TransferOwnership | browser old | refused | unauthenticated: sign in again to continue | session ended
+WorkspaceService.TransferOwnership | browser old | refused | permission_denied: confirm it is you to continue | session kept
 WorkspaceService.TransferOwnership | cli | refused | permission_denied: do this in the web app | session kept
 WorkspaceService.DeleteWorkspace | browser fresh | accepted | failed_precondition: a self-hosted server keeps its workspace | session kept
-WorkspaceService.DeleteWorkspace | browser old | refused | unauthenticated: sign in again to continue | session ended
+WorkspaceService.DeleteWorkspace | browser old | refused | permission_denied: confirm it is you to continue | session kept
 WorkspaceService.DeleteWorkspace | cli | refused | permission_denied: do this in the web app | session kept

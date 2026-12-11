@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { whenFresh } from '#lib/api/auth.svelte.js';
 	import { sso } from '#lib/api/sso.svelte.js';
 	import { workspace } from '#lib/api/workspaces.svelte.js';
 	import { OIDCIcon } from '#lib/assets/index.js';
@@ -29,7 +28,7 @@
 	const providers = sso.list();
 	const ws = workspace.get();
 	const setEnforceSSO = workspace.setEnforceSSO();
-	const create = useCreate({ fresh: true });
+	const create = useCreate();
 	const sheet = useSheet();
 
 	const enforced = $derived(ws.data?.settings?.enforceSso ?? false);
@@ -39,7 +38,7 @@
 	const upgrade = $derived(plans.upgradeLink('enforce_sso', hosted));
 
 	function setEnforced(on: boolean) {
-		void whenFresh(() => setEnforceSSO.mutate({ enforceSso: on }));
+		setEnforceSSO.mutate({ enforceSso: on });
 	}
 </script>
 

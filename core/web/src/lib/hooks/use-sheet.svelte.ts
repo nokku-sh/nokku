@@ -1,6 +1,5 @@
 import { goto } from '$app/navigation';
 import { page } from '$app/state';
-import { whenFresh } from '#lib/api/auth.svelte.js';
 
 /** Query params owned by sheets and create forms, tables don't treat them as filters. */
 export const SHEET_PARAMS = ['id', 'tab', 'new'];
@@ -67,8 +66,8 @@ export function useSheet() {
 	};
 }
 
-// useCreate keeps an open create form in `?new`, named where a page has two, and a fresh one waits for a recent sign-in.
-export function useCreate({ fresh = false, form = '1' } = {}) {
+// useCreate keeps an open create form in `?new`, named where a page has two.
+export function useCreate({ form = '1' } = {}) {
 	const open = $derived(page.url.searchParams.get('new') === form);
 
 	return {
@@ -77,10 +76,7 @@ export function useCreate({ fresh = false, form = '1' } = {}) {
 		},
 		set open(value: boolean) {
 			if (value === open) return;
-			const url = urlWith({ new: value ? form : undefined });
-			const go = () => void goto(url, { replace: true, reset: false });
-			if (value && fresh) void whenFresh(go, { back: url.pathname + url.search });
-			else go();
+			void goto(urlWith({ new: value ? form : undefined }), { replace: true, reset: false });
 		}
 	};
 }

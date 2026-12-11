@@ -3,6 +3,7 @@
 	import { createQuery } from '@tanstack/svelte-query';
 	import { user } from '#lib/api/user.svelte.js';
 	import { leave } from '#lib/api/client.js';
+	import { ensureFresh } from '#lib/api/step-up.js';
 	import { pendingDeviceCode } from '#lib/store.svelte.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Alert from '#lib/components/ext/alert/index.js';
@@ -70,6 +71,10 @@
 
 	const showCode = $derived(!!code && (!requester.data || requester.data.loopback || typed));
 
+	async function approve() {
+		if (await ensureFresh()) submit();
+	}
+
 	function submit(path = '/auth/device/verify') {
 		if (!code || submitting) return;
 		submitting = true;
@@ -84,7 +89,7 @@
 			body: new URLSearchParams({ user_code: code })
 		})
 			.then(async (response) => {
-				// An old session must sign in again to approve, the code waits for it.
+				// A signed-out browser signs in first, the code waits for it.
 				if (response.status === 401 && !denied) {
 					pendingDeviceCode.current = code;
 					leave();
@@ -202,7 +207,7 @@
 				</Alert.Description>
 			</Alert.Root>
 			<div class="flex flex-col gap-2">
-				<Button onclick={() => submit()} disabled={submitting || !requester.data}>
+				<Button onclick={approve} disabled={submitting || !requester.data}>
 					{#if submitting}<Spinner data-icon="inline-start" />{:else}<Check
 							data-icon="inline-start"
 						/>{/if}

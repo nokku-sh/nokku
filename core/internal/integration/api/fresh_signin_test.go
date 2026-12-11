@@ -4,6 +4,7 @@ package api_test
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/url"
 	"slices"
@@ -13,6 +14,7 @@ import (
 	"uuid"
 
 	"connectrpc.com/connect/v2"
+	"connectrpc.com/connect/v2/connectproto"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -81,7 +83,7 @@ func TestFreshSignInMatrix(t *testing.T) {
 	routes := []route{
 		{"POST /passkey/register/begin", member, func(s login) (string, bool) {
 			r := send(t, srv, http.MethodPost, "/passkey/register/begin", nil, withCookie(s.token))
-			return r.String(), r.status == http.StatusUnauthorized
+			return r.String(), r.status == http.StatusUnauthorized || r.status == http.StatusForbidden
 		}},
 		{"GET /oidc/link", member, func(s login) (string, bool) {
 			path := "/oidc/link?" + url.Values{"provider": {providerID}}.Encode()
@@ -95,13 +97,13 @@ func TestFreshSignInMatrix(t *testing.T) {
 			if r.location == "" {
 				return r.String(), r.status == http.StatusUnauthorized || r.status == http.StatusForbidden
 			}
-			return r.String() + " to " + r.location, strings.Contains(r.location, "error=") || r.location == "/login"
+			return r.String() + " to " + r.location, strings.Contains(r.location, "error=")
 		}},
 		{"POST /auth/device/verify", member, func(s login) (string, bool) {
 			grant := startDevice(t, srv)
 			r := send(t, srv, http.MethodPost, "/auth/device/verify",
 				url.Values{"user_code": {grant.UserCode}}, withCookie(s.token))
-			return r.String(), r.status == http.StatusUnauthorized
+			return r.String(), r.status == http.StatusUnauthorized || r.status == http.StatusForbidden
 		}},
 		// No daemon has this id, a call past the fresh check answers not_found.
 		{"DaemonService.CreateSession", member, func(s login) (string, bool) {
@@ -293,6 +295,20 @@ func TestFreshSignInMatrix(t *testing.T) {
 	assertGolden(t, hostedGolden("fresh_signin.golden"), lines)
 }
 
+// notFresh is the refusal the web app answers with a step-up in place.
+func notFresh(t *testing.T, err error, what string) {
+	t.Helper()
+	denied(t, err, what)
+	refused, ok := errors.AsType[*connect.Error](err)
+	require.True(t, ok, "%s: %v", what, err)
+	asks := slices.ContainsFunc(refused.Details(), func(d *connect.ErrorDetail) bool {
+		msg, err := connectproto.UnmarshalErrorDetail(d)
+		_, fresh := msg.(*nokkuv1.FreshSignInRequired)
+		return err == nil && fresh
+	})
+	assert.True(t, asks, "%s: the refusal does not ask for a fresh sign-in", what)
+}
+
 // The web app asks for a new sign-in by fresh_for, it must match the check.
 func TestSessionsSayHowLongTheyStayFresh(t *testing.T) {
 	base, _ := enterprise(t)
@@ -329,7 +345,7 @@ func TestAnOldSessionDeletesNoAccount(t *testing.T) {
 		clientOn(srv, signedIn(t, cfg, browserSession(t, cfg, member, oldSignIn))),
 	)
 	_, err := old.DeleteAccount(t.Context(), &nokkuv1.DeleteAccountRequest{})
-	assert.Equal(t, connect.CodeUnauthenticated, connect.CodeOf(err), "an old session deleted its account: %v", err)
+	notFresh(t, err, "an old session deleted its account")
 
 	fresh := nokkuv1connect.NewAccountServiceClient(clientOn(srv, signedIn(t, cfg, browserSession(t, cfg, member, 0))))
 	_, err = fresh.DeleteAccount(t.Context(), &nokkuv1.DeleteAccountRequest{})

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { SessionKind } from '#lib/gen/nokku/v1/account_pb.js';
-	import { auth, whenFresh } from '#lib/api/auth.svelte.js';
+	import { auth } from '#lib/api/auth.svelte.js';
 	import { session } from '#lib/api/session.svelte.js';
 	import { user } from '#lib/api/user.svelte.js';
 	import EnrollSheet from '#lib/components/sheets/EnrollSheet.svelte';
@@ -48,7 +48,7 @@
 
 	let enrollOpen = $state(false);
 	let inviteOpen = $state(false);
-	const invite = () => whenFresh(() => (inviteOpen = true));
+	const invite = () => (inviteOpen = true);
 </script>
 
 <EnrollSheet bind:open={enrollOpen} />
@@ -71,7 +71,7 @@
 			</ol>
 			<CodeSnippet code="sudo nokkud enroll" language="bash" />
 			{#if can.admin}
-				<Button class="self-start" onclick={() => whenFresh(() => (enrollOpen = true))}>
+				<Button class="self-start" onclick={() => (enrollOpen = true)}>
 					<Rocket data-icon="inline-start" />
 					Create enrollment token
 				</Button>

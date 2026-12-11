@@ -10,7 +10,7 @@
 
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { auth, whenFresh } from '#lib/api/auth.svelte.js';
+	import { auth } from '#lib/api/auth.svelte.js';
 	import { useConnect, useServers } from '#lib/api/connect.svelte.js';
 	import { openGrant } from '#lib/components/access/grant.svelte.js';
 	import { serviceAccount } from '#lib/api/service_account.svelte.js';
@@ -94,7 +94,6 @@
 				title: 'Enroll servers',
 				icon: Rocket,
 				url: '/servers?new=enroll',
-				fresh: true,
 				show: can.admin,
 				keywords: 'nokkud token install'
 			},
@@ -102,7 +101,6 @@
 				title: 'Invite people',
 				icon: UserPlus,
 				url: '/access/people?new=1',
-				fresh: true,
 				show: can.admin && !!options.data?.passkey,
 				keywords: 'user member add'
 			},
@@ -111,7 +109,6 @@
 				title: 'Create service account',
 				icon: Waypoints,
 				url: '/access/service-accounts?new=1',
-				fresh: true,
 				show: can.edit,
 				keywords: 'api ci automation'
 			},
@@ -302,7 +299,7 @@
 						value={`action:${action.title}`}
 						onSelect={() => {
 							const url = action.url;
-							if (url) return 'fresh' in action ? whenFresh(() => go(url), { back: url }) : go(url);
+							if (url) return go(url);
 							open = false;
 							action.run?.();
 						}}

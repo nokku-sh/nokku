@@ -12,7 +12,6 @@
 	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Select from '#lib/components/ui/select/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
-	import { whenFresh } from '#lib/api/auth.svelte.js';
 	import { daemonRules, differing, ruleValue } from '#lib/daemon-rules.js';
 	import { useAutoSave } from '#lib/hooks/index.js';
 	import { durationFromMs, durationMs } from '@bufbuild/protobuf/wkt';
@@ -56,17 +55,12 @@
 	);
 
 	// Only the flipped rule goes out, so one the plan no longer allows never blocks the others.
-	async function setRule(rule: (typeof daemonRules)[number], value: boolean) {
-		if (!rule.fresh) {
-			return saving.track(() =>
-				update.mutateAsync({ defaultDaemonConfig: ruleValue(rule.key, value) })
-			);
-		}
-		let saved: Promise<unknown> | undefined;
-		await whenFresh(() => {
-			saved = saving.track(() => setSafeguards.mutateAsync(ruleValue(rule.key, value)));
-		});
-		return saved;
+	function setRule(rule: (typeof daemonRules)[number], value: boolean) {
+		return saving.track<unknown>(() =>
+			rule.safeguard
+				? setSafeguards.mutateAsync(ruleValue(rule.key, value))
+				: update.mutateAsync({ defaultDaemonConfig: ruleValue(rule.key, value) })
+		);
 	}
 
 	// The global mutation handler toasts a failure, the footer offers the retry.

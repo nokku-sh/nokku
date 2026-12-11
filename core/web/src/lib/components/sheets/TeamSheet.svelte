@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { whenFresh } from '#lib/api/auth.svelte.js';
 	import { targetAccount as accountApi } from '#lib/api/target-accounts.svelte.js';
 	import { team as teamApi, teamDeleteWarning } from '#lib/api/team.svelte.js';
 	import { user } from '#lib/api/user.svelte.js';
@@ -74,7 +73,7 @@
 
 	function setScimOpen(open: boolean) {
 		const id = sheet.id;
-		if (open) void whenFresh(() => openToSCIM.mutate({ id }));
+		if (open) openToSCIM.mutate({ id });
 		else closeToSCIM.mutate({ id });
 	}
 

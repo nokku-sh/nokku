@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { whenFresh } from '#lib/api/auth.svelte.js';
 	import { serviceAccount as saApi } from '#lib/api/service_account.svelte.js';
 	import { user } from '#lib/api/user.svelte.js';
 	import CopyText from '#lib/components/blocks/CopyText.svelte';
@@ -32,14 +31,12 @@
 	}
 
 	function askRemove(rule: ServiceAccountFederation) {
-		void whenFresh(() => {
-			void confirm({
-				title: `Remove this ${platform(rule.issuer)} rule?`,
-				description:
-					'New jobs stop signing in. A session a job already holds runs out within the hour, revoke it under Tokens to end it now.',
-				confirmText: 'Remove',
-				onConfirm: () => remove.mutateAsync({ serviceAccountId, id: rule.id })
-			});
+		void confirm({
+			title: `Remove this ${platform(rule.issuer)} rule?`,
+			description:
+				'New jobs stop signing in. A session a job already holds runs out within the hour, revoke it under Tokens to end it now.',
+			confirmText: 'Remove',
+			onConfirm: () => remove.mutateAsync({ serviceAccountId, id: rule.id })
 		});
 	}
 </script>
@@ -58,7 +55,7 @@
 		</Empty.Header>
 		{#if can.edit}
 			<Empty.Content>
-				<Button size="sm" variant="outline" onclick={() => whenFresh(() => (addOpen = true))}>
+				<Button size="sm" variant="outline" onclick={() => (addOpen = true)}>
 					<Plus data-icon="inline-start" />
 					Add rule
 				</Button>
@@ -71,7 +68,7 @@
 			In the job, run <CopyText value={`nk login --ci ${name}`} mono />
 		</p>
 		{#if can.edit}
-			<Button size="sm" variant="outline" onclick={() => whenFresh(() => (addOpen = true))}>
+			<Button size="sm" variant="outline" onclick={() => (addOpen = true)}>
 				<Plus data-icon="inline-start" />
 				New rule
 			</Button>

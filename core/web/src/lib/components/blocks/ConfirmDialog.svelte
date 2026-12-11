@@ -3,26 +3,32 @@
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
-	import { confirmState } from '#lib/hooks/index.js';
+	import { ConfirmState, confirmState } from '#lib/hooks/index.js';
 	import { TriangleAlert } from '@lucide/svelte';
 	import CopyText from './CopyText.svelte';
 
-	const opts = $derived(confirmState.options);
+	let { state = confirmState }: { state?: ConfirmState } = $props();
+
+	const opts = $derived(state.options);
 	const destructive = $derived(opts?.destructive ?? true);
 	const canConfirm = $derived(
 		!!opts &&
-			(!opts.typeToConfirm || confirmState.value === opts.typeToConfirm) &&
-			(!opts.input || !!confirmState.value)
+			(!opts.typeToConfirm || state.value === opts.typeToConfirm) &&
+			(!opts.input || !!state.value)
 	);
+	const locked = $derived(!!state.pending && !opts?.abortable);
 </script>
 
-<AlertDialog.Root open={!!opts} onOpenChange={(open) => !open && confirmState.cancel()}>
-	<AlertDialog.Content interactOutsideBehavior={confirmState.pending ? 'ignore' : 'close'}>
+<AlertDialog.Root open={state.shown} onOpenChange={(open) => !open && state.cancel()}>
+	<AlertDialog.Content
+		interactOutsideBehavior={locked ? 'ignore' : 'close'}
+		escapeKeydownBehavior={locked ? 'ignore' : 'close'}
+	>
 		<form
 			class="contents"
 			onsubmit={(e) => {
 				e.preventDefault();
-				if (canConfirm) void confirmState.accept();
+				if (canConfirm) void state.accept();
 			}}
 		>
 			<AlertDialog.Header>
@@ -52,23 +58,34 @@
 						id="confirm-value"
 						type={opts.input?.type ?? 'text'}
 						autocomplete="off"
-						bind:value={confirmState.value}
+						bind:value={state.value}
 						placeholder={opts.typeToConfirm}
-						disabled={confirmState.pending}
+						disabled={!!state.pending}
 					/>
 				</Field.Field>
 			{/if}
 
 			<AlertDialog.Footer>
-				<AlertDialog.Cancel type="button" disabled={confirmState.pending}>
-					Cancel
-				</AlertDialog.Cancel>
+				<AlertDialog.Cancel type="button" disabled={locked}>Cancel</AlertDialog.Cancel>
+				{#if opts?.alternative}
+					<AlertDialog.Action
+						type="button"
+						variant="outline"
+						disabled={!!state.pending}
+						onclick={() => state.accept('alternative')}
+					>
+						{#if state.pending === 'alternative'}
+							<Spinner data-icon="inline-start" />
+						{/if}
+						{opts.alternative.text}
+					</AlertDialog.Action>
+				{/if}
 				<AlertDialog.Action
 					type="submit"
 					variant={destructive ? 'destructive' : 'default'}
-					disabled={!canConfirm || confirmState.pending}
+					disabled={!canConfirm || !!state.pending}
 				>
-					{#if confirmState.pending}
+					{#if state.pending === 'confirm'}
 						<Spinner data-icon="inline-start" />
 					{/if}
 					{opts?.confirmText ?? (destructive ? 'Delete' : 'Confirm')}

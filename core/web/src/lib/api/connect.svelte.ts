@@ -4,7 +4,6 @@ import type { Target } from '#lib/gen/nokku/v1/target_pb.js';
 import { recentTargets } from '#lib/store.svelte.js';
 import { nkLoginCommand, sshHost } from '#lib/utils.js';
 import { toast } from 'svelte-sonner';
-import { whenFresh } from './auth.svelte';
 import { daemon } from './daemons.svelte';
 import { type SubjectTarget, target } from './targets.svelte';
 import { user } from './user.svelte';
@@ -22,22 +21,16 @@ export function useConnect() {
 		get pending() {
 			return createSession.isPending;
 		},
-		// A shell takes a recent sign-in, so that is settled before the core is asked. It is one click, with no form
-		// to leave time for.
-		shell: (t: Pick<Target, 'id'>, username: string) =>
-			whenFresh(
-				async () => {
-					remember(t.id);
-					try {
-						await createSession.mutateAsync({ daemonId: t.id, username });
-					} catch {
-						// The global mutation handler already toasted it.
-						return;
-					}
-					if (page.url.pathname !== '/shell') await goto('/shell');
-				},
-				{ room: 0 }
-			),
+		async shell(t: Pick<Target, 'id'>, username: string) {
+			remember(t.id);
+			try {
+				await createSession.mutateAsync({ daemonId: t.id, username });
+			} catch {
+				// The global mutation handler already toasted it.
+				return;
+			}
+			if (page.url.pathname !== '/shell') await goto('/shell');
+		},
 		async copy(t: Pick<Target, 'id' | 'name'>, username: string) {
 			remember(t.id);
 			await navigator.clipboard.writeText(`ssh ${username}@${sshHost(t.name)}`);

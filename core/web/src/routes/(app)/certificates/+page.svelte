@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { whenFresh } from '#lib/api/auth.svelte.js';
 	import { plural } from '#lib/api/bulk.js';
 	import { ca } from '#lib/api/certificates.svelte.js';
 	import { target } from '#lib/api/targets.svelte.js';
@@ -53,9 +52,6 @@
 
 	const autoSave = useAutoSave(() => draft.save((changes) => update.mutateAsync({ ...changes })));
 	const save = () => autoSave.save();
-	// A change here takes a recent sign-in, so that comes before anything is typed.
-	const askFresh = () => void whenFresh(() => {});
-
 	// The core takes 15 minutes to 7 days. These cover what people pick.
 	const LIFETIME_HOURS = [1, 4, 8, 16, 24, 72, 168];
 	const lifetimeHours = $derived(model?.userTtl ? durationMs(model.userTtl) / 3_600_000 : 0);
@@ -176,19 +172,17 @@
 	});
 
 	function askRollover() {
-		void whenFresh(() =>
-			confirm({
-				title: 'Roll over the keys?',
-				description:
-					'New keys replace both, for every server in this workspace, and nothing trusts the old ones any more. Servers with the daemon take the new keys at their next sync, within a minute, and close sessions that started on the old ones. People get a new certificate when they next connect. A server set up with nk sync trusts only the old key until you run nk sync on it, so do that right away. Until then, people there keep the certificate they hold, an hour at most.' +
-					(manualCount
-						? ` That is ${plural(manualCount, 'server')} here: ${listNames(manualNames, 5, manualCount)}.`
-						: ''),
-				confirmText: 'Roll over',
-				typeToConfirm: 'roll over',
-				onConfirm: () => rollover.mutateAsync({})
-			})
-		);
+		void confirm({
+			title: 'Roll over the keys?',
+			description:
+				'New keys replace both, for every server in this workspace, and nothing trusts the old ones any more. Servers with the daemon take the new keys at their next sync, within a minute, and close sessions that started on the old ones. People get a new certificate when they next connect. A server set up with nk sync trusts only the old key until you run nk sync on it, so do that right away. Until then, people there keep the certificate they hold, an hour at most.' +
+				(manualCount
+					? ` That is ${plural(manualCount, 'server')} here: ${listNames(manualNames, 5, manualCount)}.`
+					: ''),
+			confirmText: 'Roll over',
+			typeToConfirm: 'roll over',
+			onConfirm: () => rollover.mutateAsync({})
+		});
 	}
 
 	// The server takes addresses and CIDRs split by commas, the same check runs here first.
@@ -395,7 +389,7 @@
 					Shorter is safer. nk renews them in the background, so people don't notice.
 				</Card.Description>
 			</Card.Header>
-			<Card.Content class="flex flex-col gap-3" onfocusin={askFresh}>
+			<Card.Content class="flex flex-col gap-3">
 				<SettingRow
 					outline
 					wide
@@ -436,7 +430,7 @@
 						limits of their own, so this never blocks a CI runner.
 					</Card.Description>
 				</Card.Header>
-				<Card.Content onfocusin={askFresh}>
+				<Card.Content>
 					<Field.Field data-invalid={addressError ? true : undefined}>
 						<Field.Label for="ca-source-address">Allowed addresses</Field.Label>
 						{#if addresses.length}

@@ -166,7 +166,7 @@ func TestMachinesDoNotChangeTheirLimits(t *testing.T) {
 	// The limits are, and the same old sign-in may not lift them.
 	_, err = oldAccounts.SetServiceAccountLimits(t.Context(),
 		&nokkuv1.SetServiceAccountLimitsRequest{Id: id, ForceCommand: new("")})
-	assert.Equal(t, connect.CodeUnauthenticated, connect.CodeOf(err), "an old sign-in lifted a limit: %v", err)
+	notFresh(t, err, "an old sign-in lifted a limit")
 	got, err = accounts.GetServiceAccount(t.Context(), &nokkuv1.GetServiceAccountRequest{Id: id})
 	require.NoError(t, err)
 	assert.Equal(t, "changed", got.GetServiceAccount().GetDescription())
