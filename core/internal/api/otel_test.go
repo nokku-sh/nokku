@@ -69,8 +69,10 @@ func TestWithTraceCoversPlainRoutesOnly(t *testing.T) {
 
 	s := New(nil)
 	var inHandler trace.SpanContext
+	var query string
 	ok := func(_ http.ResponseWriter, r *http.Request) {
 		inHandler = trace.SpanContextFromContext(r.Context())
+		query = r.URL.RawQuery
 	}
 	s.mux.HandleFunc("POST /passkey/login/begin", ok)
 	s.mux.HandleFunc("/nokku.v1.UtilService/", ok)
@@ -101,6 +103,7 @@ func TestWithTraceCoversPlainRoutesOnly(t *testing.T) {
 	assert.Contains(t, span.Attributes(),
 		attribute.String("http.route", "/passkey/login/begin"))
 	assert.Equal(t, span.SpanContext().SpanID(), inHandler.SpanID(), "the handler lost the span")
+	assert.Equal(t, "token=secret", query, "the handler lost the query")
 	assert.False(t, span.Parent().IsValid(), "a client picked the parent span")
 	assert.Len(t, span.Links(), 1, "the client's traceparent was dropped")
 	for _, attr := range span.Attributes() {

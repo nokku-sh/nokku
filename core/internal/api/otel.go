@@ -26,6 +26,8 @@ import (
 	semconv "go.opentelemetry.io/otel/semconv/v1.43.0"
 )
 
+type queryKey struct{}
+
 // telemetry is off without an OTLP endpoint. The rest follows OTEL_*.
 func telemetry(ctx context.Context) connect.ServerInterceptor {
 	if os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT") == "" {
@@ -115,7 +117,10 @@ func noTelemetry(next connect.ServerFunc) connect.ServerFunc { return next }
 // withTrace covers plain HTTP routes, the otelconnect interceptor the RPCs.
 // It is a no-op until telemetry sets the global providers.
 func (s *Server) withTrace(next http.Handler) http.Handler {
-	traced := otelhttp.NewHandler(next, "http",
+	traced := otelhttp.NewHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.URL.RawQuery, _ = r.Context().Value(queryKey{}).(string)
+		next.ServeHTTP(w, r)
+	}), "http",
 		otelhttp.WithSpanNameFormatter(func(_ string, r *http.Request) string { return r.Pattern }),
 		// Anyone can send a traceparent, so it becomes a link and never a parent.
 		otelhttp.WithPublicEndpointFn(func(*http.Request) bool { return true }),
@@ -128,6 +133,11 @@ func (s *Server) withTrace(next http.Handler) http.Handler {
 		}
 		// Middleware copies the request, so the mux's own Pattern never gets back here.
 		r.Pattern = pattern
+		// otelhttp puts the query on the span, and ours carries sign-in codes.
+		u := *r.URL
+		u.RawQuery = ""
+		r = r.WithContext(context.WithValue(r.Context(), queryKey{}, r.URL.RawQuery))
+		r.URL = &u
 		traced.ServeHTTP(w, r)
 	})
 }
