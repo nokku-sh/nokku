@@ -1,6 +1,6 @@
 <script lang="ts">
 	import * as Sidebar from '#lib/components/ui/sidebar/index.js';
-	import { ChevronsUpDown } from '@lucide/svelte';
+	import { LogOut } from '@lucide/svelte';
 	import type { ComponentProps } from 'svelte';
 	import {
 		AppRoutes,
@@ -9,8 +9,9 @@
 		visibleRoutes as visible,
 		type RouteItem
 	} from './routes';
-	import UserMenu from './UserMenu.svelte';
+	import { auth } from '#lib/api/auth.svelte.js';
 	import { dashboard } from '#lib/api/dashboard.svelte.js';
+	import { liveSessions } from '#lib/api/terminal.svelte.js';
 	import { util, workspace } from '#lib/api/workspaces.svelte.js';
 	import { user } from '#lib/api/user.svelte.js';
 	import UserAvatar from '#lib/components/blocks/UserAvatar.svelte';
@@ -20,11 +21,11 @@
 	import { useWaitingRequests } from '#lib/components/access/requests.svelte.js';
 	import { headline, isFresh, issuesOf } from '#lib/components/dashboard/issues.js';
 	import { Badge } from '#lib/components/ext/badge/index.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { confirm } from '#lib/hooks/index.js';
 	import { displayName } from '#lib/utils.js';
 
 	let { ...restProps }: ComponentProps<typeof Sidebar.Root> = $props();
-
-	const sidebar = Sidebar.useSidebar();
 
 	const ws = workspace.get();
 	const info = util.instanceInfo();
@@ -67,6 +68,22 @@
 			.filter((url) => currentRoute === url || (url !== '/' && currentRoute.startsWith(url + '/')))
 			.sort((a, b) => b.length - a.length)[0]
 	);
+
+	const logout = auth.logout();
+
+	function logOut() {
+		const shells = liveSessions();
+		if (!shells) {
+			logout.mutate();
+			return;
+		}
+		void confirm({
+			title: 'Log out?',
+			description: `${plural(shells, 'open shell')} in this tab ${shells === 1 ? 'ends' : 'end'} with it.`,
+			confirmText: 'Log out',
+			onConfirm: () => logout.mutateAsync()
+		});
+	}
 </script>
 
 {#snippet entry(r: RouteItem)}
@@ -148,10 +165,14 @@
 			{#each support ? [...SupportRoutes, support] : SupportRoutes as r (r.url)}
 				{@render entry(r)}
 			{/each}
-			<Sidebar.MenuItem>
-				<UserMenu side={sidebar.isMobile ? 'bottom' : 'right'}>
-					{#snippet trigger(props)}
-						<Sidebar.MenuButton size="lg" {...props}>
+			<Sidebar.MenuItem class="flex items-center gap-1">
+				<Sidebar.MenuButton
+					size="lg"
+					class="min-w-0 flex-1"
+					isActive={currentRoute === '/profile' || currentRoute.startsWith('/profile/')}
+				>
+					{#snippet child({ props })}
+						<a href="/profile" {...props}>
 							<UserAvatar user={currentUser.data} />
 							<div class="flex min-w-0 flex-col text-sm leading-tight">
 								<span class="truncate font-medium">
@@ -159,10 +180,19 @@
 								</span>
 								<span class="truncate text-xs opacity-70">{currentUser.data?.email}</span>
 							</div>
-							<ChevronsUpDown class="ml-auto size-4" />
-						</Sidebar.MenuButton>
+						</a>
 					{/snippet}
-				</UserMenu>
+				</Sidebar.MenuButton>
+				<Button
+					variant="ghost"
+					size="icon-lg"
+					class="text-muted-foreground hover:text-destructive"
+					aria-label="Log out"
+					title="Log out"
+					onclick={logOut}
+				>
+					<LogOut />
+				</Button>
 			</Sidebar.MenuItem>
 		</Sidebar.Menu>
 	</Sidebar.Footer>

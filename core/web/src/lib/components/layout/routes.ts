@@ -139,16 +139,9 @@ export const AppRoutes: Record<string, RouteItem[]> = {
 };
 
 export const UserRoutes: RouteItem[] = [
-	{
-		title: 'Profile',
-		url: '/profile',
-		icon: User,
-		items: [
-			{ title: 'Profile', url: '/profile', icon: User, shortcut: 'p' },
-			{ title: 'Security', url: '/profile/security', icon: Shield, shortcut: 'k' },
-			{ title: 'Activity', url: '/profile/activity', icon: Activity, shortcut: 'l' }
-		]
-	}
+	{ title: 'Profile', url: '/profile', icon: User, shortcut: 'p' },
+	{ title: 'Security', url: '/profile/security', icon: Shield, shortcut: 'k' },
+	{ title: 'Activity', url: '/profile/activity', icon: Activity, shortcut: 'l' }
 ];
 
 // Support is added at runtime, only when the server has a support email.

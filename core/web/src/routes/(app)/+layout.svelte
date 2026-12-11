@@ -65,6 +65,8 @@
 
 	// These lay out their own full-width canvas.
 	const fullBleed = $derived(page.url.pathname === '/shell');
+	// Tabs within a section swap without the fade, so their shared header stays.
+	const section = $derived(page.url.pathname.split('/')[1]);
 
 	// The nav hides what the role cannot use, this covers a typed address. The server refuses the calls either way.
 	$effect(() => {
@@ -140,7 +142,7 @@
 				<PlanBanner />
 
 				<div class="flex min-h-0 flex-1 flex-col overflow-auto">
-					{#key page.url.pathname}
+					{#key section}
 						<div
 							class={[
 								'flex flex-1 flex-col',

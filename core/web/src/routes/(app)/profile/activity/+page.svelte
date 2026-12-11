@@ -13,7 +13,6 @@
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import * as ToggleGroup from '#lib/components/ui/toggle-group/index.js';
-	import PageHeader from '#lib/components/layout/PageHeader.svelte';
 	import { describeAgent } from '#lib/agent.js';
 	import { type AuditEvent, AuditOutcome } from '#lib/gen/nokku/v1/audit_log_pb.js';
 	import { formatTs } from '#lib/utils.js';
@@ -84,8 +83,6 @@
 
 	let selected = $state<AuditEvent>();
 </script>
-
-<PageHeader title="Your activity" description="Your sign-ins and the changes you made" />
 
 <ActivitySheet log={selected} onClose={() => (selected = undefined)} />
 

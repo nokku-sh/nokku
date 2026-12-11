@@ -8,25 +8,17 @@
 	import FormModal from '#lib/components/blocks/FormModal.svelte';
 	import SaveStatus from '#lib/components/blocks/SaveStatus.svelte';
 	import * as Alert from '#lib/components/ext/alert/index.js';
-	import { Badge } from '#lib/components/ext/badge/index.js';
-	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import * as InputGroup from '#lib/components/ui/input-group/index.js';
-	import UserAvatar from '#lib/components/blocks/UserAvatar.svelte';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
-	import PageHeader from '#lib/components/layout/PageHeader.svelte';
 	import { confirm, useAutoSave, useDraft } from '#lib/hooks/index.js';
-	import { roleIcon, roleLabel } from '#lib/roles.js';
-	import { formatTs } from '#lib/utils.js';
-	import { ArrowRight, Mail, MailQuestionMarkIcon } from '@lucide/svelte';
+	import { Mail, MailQuestionMarkIcon } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
 
 	const me = user.self();
 	const draft = useDraft(UserSchema, () => me.data);
 	const model = $derived(draft.current);
-	const RoleIcon = $derived(roleIcon(me.data?.role || WorkspaceRole.MEMBER));
 
 	const updateProfile = user.updateProfile();
 	const deleteAccount = user.deleteAccount();
@@ -49,7 +41,6 @@
 
 	const autoSave = useAutoSave(() => updateProfile.mutateAsync({ name: model?.name }));
 
-	// The crop comes at full size. The server keeps 128px, so a small copy is all it needs.
 	function askDelete() {
 		void whenFresh(
 			() =>
@@ -64,78 +55,58 @@
 	}
 </script>
 
-<PageHeader title="Profile" description="Who you are in this workspace">
-	<Button href="/profile/security" variant="link">
-		Security
-		<ArrowRight />
-	</Button>
-</PageHeader>
-
 {#if !model}
-	<Skeleton class="h-48 w-full rounded-xl" />
+	<Skeleton class="h-32 w-full rounded-xl" />
 {:else}
-	<Card.Root>
-		<Card.Content class="flex flex-col gap-6 sm:flex-row">
-			<UserAvatar user={model} class="size-24 self-center sm:self-start" />
-
-			<Field.Group class="flex-1 gap-4">
-				<Field.Field>
-					<Field.Label for="profile-name">Name</Field.Label>
-					<Input
-						id="profile-name"
-						bind:value={model.name}
-						placeholder="Ada Lovelace"
-						readonly={managed}
-						oninput={() => autoSave.save()}
-					/>
-					<Field.Description>
-						{managed
-							? 'Your identity provider owns this name. Change it there.'
-							: 'Shown to your teammates and in the audit log.'}
-					</Field.Description>
-				</Field.Field>
-				<Field.Field>
-					<Field.Label for="profile-email">Email</Field.Label>
-					<InputGroup.Root>
-						<InputGroup.Addon><Mail /></InputGroup.Addon>
-						<InputGroup.Input id="profile-email" value={model.email} readonly />
-						{#if !managed}
-							<InputGroup.Addon align="inline-end">
-								<InputGroup.Button onclick={() => whenFresh(() => (emailOpen = true))}
-									>Change</InputGroup.Button
-								>
-							</InputGroup.Addon>
-						{/if}
-					</InputGroup.Root>
-					<Field.Description>
-						{managed
-							? 'Your identity provider owns this address. Change it there.'
-							: 'Your sign-in email. A change needs a click in the new inbox.'}
-					</Field.Description>
-				</Field.Field>
-				{#if model.pendingEmail}
-					<Alert.Root>
-						<MailQuestionMarkIcon />
-						<Alert.Title>Waiting for {model.pendingEmail}</Alert.Title>
-						<Alert.Description>
-							Click the link we sent there to finish the change. Until then you sign in with your
-							current address.
-						</Alert.Description>
-					</Alert.Root>
-				{/if}
-			</Field.Group>
-		</Card.Content>
-		<Card.Footer class="flex justify-between gap-3 border-t">
-			<SaveStatus state={autoSave.saveState} idleText="Changes save automatically" />
-			<span class="flex items-center gap-2 text-xs text-muted-foreground">
-				<Badge variant="secondary">
-					<RoleIcon data-icon="inline-start" />
-					{roleLabel(me.data?.role || WorkspaceRole.MEMBER)}
-				</Badge>
-				since {formatTs(me.data?.createdAt, 'short')}
-			</span>
-		</Card.Footer>
-	</Card.Root>
+	<section class="flex flex-col gap-3">
+		<Field.Group class="grid gap-5 md:grid-cols-2">
+			<Field.Field>
+				<Field.Label for="profile-name">Name</Field.Label>
+				<Input
+					id="profile-name"
+					bind:value={model.name}
+					placeholder="Ada Lovelace"
+					readonly={managed}
+					oninput={() => autoSave.save()}
+				/>
+				<Field.Description>
+					{managed
+						? 'Your identity provider owns this name. Change it there.'
+						: 'Shown to your teammates and in the audit log.'}
+				</Field.Description>
+			</Field.Field>
+			<Field.Field>
+				<Field.Label for="profile-email">Email</Field.Label>
+				<InputGroup.Root>
+					<InputGroup.Addon><Mail /></InputGroup.Addon>
+					<InputGroup.Input id="profile-email" value={model.email} readonly />
+					{#if !managed}
+						<InputGroup.Addon align="inline-end">
+							<InputGroup.Button onclick={() => whenFresh(() => (emailOpen = true))}
+								>Change</InputGroup.Button
+							>
+						</InputGroup.Addon>
+					{/if}
+				</InputGroup.Root>
+				<Field.Description>
+					{managed
+						? 'Your identity provider owns this address. Change it there.'
+						: 'Your sign-in email. A change needs a click in the new inbox.'}
+				</Field.Description>
+			</Field.Field>
+			{#if model.pendingEmail}
+				<Alert.Root class="md:col-span-2">
+					<MailQuestionMarkIcon />
+					<Alert.Title>Waiting for {model.pendingEmail}</Alert.Title>
+					<Alert.Description>
+						Click the link we sent there to finish the change. Until then you sign in with your
+						current address.
+					</Alert.Description>
+				</Alert.Root>
+			{/if}
+		</Field.Group>
+		<SaveStatus state={autoSave.saveState} idleText="Changes save automatically" />
+	</section>
 
 	<FormModal
 		bind:open={emailOpen}
