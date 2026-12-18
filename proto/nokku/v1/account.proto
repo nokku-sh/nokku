@@ -52,7 +52,6 @@ enum SessionKind {
   SESSION_KIND_UNSPECIFIED = 0;
   SESSION_KIND_BROWSER = 1;
   SESSION_KIND_CLI = 2;
-  SESSION_KIND_DEVICE = 3;
 }
 
 enum SignInMethod {

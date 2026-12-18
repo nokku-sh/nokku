@@ -90,47 +90,6 @@ func (q *Queries) DeleteKnownDevice(ctx context.Context, arg *DeleteKnownDeviceP
 	return err
 }
 
-const listKnownDevices = `-- name: ListKnownDevices :many
-SELECT
-  id, workspace_id, user_id, key, ip, user_agent, expires_at, last_seen_at, created_at
-FROM
-  known_devices
-WHERE
-  user_id = $1
-ORDER BY
-  last_seen_at DESC
-`
-
-func (q *Queries) ListKnownDevices(ctx context.Context, userID string) ([]*KnownDevice, error) {
-	rows, err := q.db.Query(ctx, listKnownDevices, userID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []*KnownDevice
-	for rows.Next() {
-		var i KnownDevice
-		if err := rows.Scan(
-			&i.ID,
-			&i.WorkspaceID,
-			&i.UserID,
-			&i.Key,
-			&i.Ip,
-			&i.UserAgent,
-			&i.ExpiresAt,
-			&i.LastSeenAt,
-			&i.CreatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, &i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const seenKnownDevice = `-- name: SeenKnownDevice :one
 UPDATE known_devices
 SET

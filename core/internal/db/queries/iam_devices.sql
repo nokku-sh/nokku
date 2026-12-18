@@ -24,16 +24,6 @@ SET
 RETURNING
   *;
 
--- name: ListKnownDevices :many
-SELECT
-  *
-FROM
-  known_devices
-WHERE
-  user_id = @user_id
-ORDER BY
-  last_seen_at DESC;
-
 -- name: DeleteKnownDevice :exec
 DELETE FROM known_devices
 WHERE

@@ -209,6 +209,13 @@ func TestTerminalSignInMailsOnlyNewKeys(t *testing.T) {
 	terminalSignIn(t, e, o.ws, u, laptop)
 	wantMail(false, "the same key signing in again is not mailed")
 
+	sessions := e.sessionRows(t, o.ws, u.ID)
+	require.Len(t, sessions, 2)
+	require.NotNil(t, sessions[0].DeviceID, "a terminal session is not tied to its key")
+	require.NoError(t, e.svc.DeleteOwnSession(as(t.Context(), o.ws, u), sessions[0].ID))
+	terminalSignIn(t, e, o.ws, u, laptop)
+	wantMail(true, "a key signed out is mailed again")
+
 	other, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	require.NoError(t, err)
 	terminalSignIn(t, e, o.ws, u, other)

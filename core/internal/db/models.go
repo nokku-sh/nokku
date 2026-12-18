@@ -60,6 +60,7 @@ type AccessToken struct {
 	Label            string             `json:"label"`
 	Ip               string             `json:"ip"`
 	UserAgent        string             `json:"userAgent"`
+	DeviceID         *string            `json:"deviceId"`
 	ExpiresAt        *time.Time         `json:"expiresAt"`
 	LastSeenAt       *time.Time         `json:"lastSeenAt"`
 	CreatedAt        time.Time          `json:"createdAt"`

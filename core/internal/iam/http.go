@@ -61,6 +61,12 @@ func (s *Service) Middleware(next http.Handler) http.Handler {
 	})
 }
 
+func setCookies(w http.ResponseWriter, cookies []*http.Cookie) {
+	for _, c := range cookies {
+		http.SetCookie(w, c)
+	}
+}
+
 // cookieValue reads headers, connect exposes no [http.Request].
 func (s *Service) cookieValue(h http.Header, name string) string {
 	name = s.cookieName(name)

@@ -291,7 +291,7 @@ func TestEmailChangeRefusedForManagedAccounts(t *testing.T) {
 }
 
 // A browser is mailed once, when it is new to the account, and what remembers
-// it is no way to sign in.
+// it is no way to sign in. Signing out one of its sessions forgets it.
 func TestBrowserIsRememberedAndNeverSignsIn(t *testing.T) {
 	mailed := make(chan string, 4)
 	e := newTestEnvWith(t, iam.Deps{SendNewLogin: func(_ context.Context, userID, _, _, name, ip string) error {
@@ -300,61 +300,74 @@ func TestBrowserIsRememberedAndNeverSignsIn(t *testing.T) {
 	}})
 	o := e.org(t)
 	u := o.owner
-	wantMail := func(want bool, msg string) {
+	wantMail := func(who *db.User, want bool, msg string) {
 		t.Helper()
 		select {
 		case got := <-mailed:
 			require.True(t, want, "%s, but got a mail", msg)
-			assert.Equal(t, u.ID+" Firefox on Linux 203.0.113.7", got)
+			assert.Equal(t, who.ID+" Firefox on Linux 203.0.113.7", got)
 		case <-time.After(300 * time.Millisecond):
 			require.False(t, want, "%s, but got no mail", msg)
 		}
 	}
-	ctx := anon(t.Context(), o.ws)
 	header := http.Header{"User-Agent": {"Mozilla/5.0 (X11; Linux x86_64) Firefox/140.0"}}
-	const addr = "203.0.113.7:4242"
+	signIn := func(who *db.User) []*http.Cookie {
+		t.Helper()
+		link, err := e.svc.IssueBootstrapLink(anon(t.Context(), o.ws), who)
+		require.NoError(t, err)
+		meta := actor.RequestMeta{Header: header, RemoteAddr: "203.0.113.7:4242"}
+		_, cookies, err := e.svc.ConsumeMagicLink(
+			actor.ContextWithRequestMeta(anon(t.Context(), o.ws), meta), linkToken(t, link),
+		)
+		require.NoError(t, err)
+		return cookies
+	}
 
-	cookie := e.svc.RememberDevice(ctx, header, addr, u)
-	require.NotNil(t, cookie, "a new browser gets the device cookie")
-	wantMail(true, "the first sign-in of a browser is mailed")
+	cookies := signIn(u)
+	require.Len(t, cookies, 2, "a new browser gets the device cookie")
+	device := cookies[1]
+	wantMail(u, true, "the first sign-in of a browser is mailed")
 
-	header.Set("Cookie", cookie.Name+"="+cookie.Value)
-	assert.Nil(t, e.svc.RememberDevice(ctx, header, addr, u), "a known browser keeps its cookie")
-	wantMail(false, "the same browser signing in again is not mailed")
+	header.Set("Cookie", device.Name+"="+device.Value)
+	assert.Len(t, signIn(u), 1, "a known browser got a new device cookie")
+	wantMail(u, false, "the same browser signing in again is not mailed")
 
-	devices, err := e.svc.ListDevices(as(ctx, o.ws, u))
-	require.NoError(t, err)
-	require.Len(t, devices, 1)
-	assert.Equal(t, header.Get("User-Agent"), devices[0].UserAgent)
-	assert.Equal(t, "203.0.113.7", devices[0].Ip)
+	sessions := e.sessionRows(t, o.ws, u.ID)
+	require.Len(t, sessions, 2)
+	require.NotNil(t, sessions[0].DeviceID, "a session is not tied to its browser")
+	assert.Equal(t, sessions[0].DeviceID, sessions[1].DeviceID, "one browser is two devices")
 
 	// The cookie only names the device, it opens nothing.
-	assert.Zero(t, e.sessions(t, o.ws, u.ID), "remembering a device issued a session")
 	for _, h := range []http.Header{
-		{"Authorization": {"Bearer " + cookie.Value}},
-		{"Cookie": {sessionCookieName + "=" + cookie.Value}},
+		{"Authorization": {"Bearer " + device.Value}},
+		{"Cookie": {sessionCookieName + "=" + device.Value}},
 	} {
-		_, _, err := e.svc.Authenticate(ctx, h, "/nokku.v1.TargetService/GetSubjectAccess")
+		_, _, err := e.svc.Authenticate(anon(t.Context(), o.ws), h, "/nokku.v1.TargetService/GetSubjectAccess")
 		require.Error(t, err, "the device cookie signed in")
 	}
 
 	// Another account on the browser gets its own cookie. Under one name the
 	// browser would drop the first.
 	other := e.user(t, o.ws, "other@"+testDomain(), nokkuv1.WorkspaceRole_WORKSPACE_ROLE_MEMBER)
-	second := e.svc.RememberDevice(ctx, header, addr, other)
-	require.NotNil(t, second, "a device of one account is known to another")
-	require.NotEqual(t, cookie.Name, second.Name, "the second account's cookie replaces the first one's")
-	header.Set("Cookie", cookie.Name+"="+cookie.Value+"; "+second.Name+"="+second.Value)
-	assert.Nil(t, e.svc.RememberDevice(ctx, header, addr, u), "another account signing in made the browser new")
-	assert.Nil(t, e.svc.RememberDevice(ctx, header, addr, other), "the second account forgot the browser")
+	second := signIn(other)
+	require.Len(t, second, 2, "a device of one account is known to another")
+	wantMail(other, true, "the browser is new to the second account")
+	require.NotEqual(t, device.Name, second[1].Name, "the second account's cookie replaces the first one's")
+	header.Set("Cookie", device.Name+"="+device.Value+"; "+second[1].Name+"="+second[1].Value)
+	assert.Len(t, signIn(u), 1, "another account signing in made the browser new")
+	assert.Len(t, signIn(other), 1, "the second account forgot the browser")
+
+	require.NoError(t, e.svc.DeleteOwnSession(as(t.Context(), o.ws, u), sessions[0].ID))
+	cookies = signIn(u)
+	require.Len(t, cookies, 2, "a browser signed out is still known")
+	wantMail(u, true, "a browser signed out is mailed again")
+	device = cookies[1]
 
 	// Signing the account out everywhere forgets its devices too.
-	_, err = e.svc.RevokeUser(ctx, u.ID)
+	header.Set("Cookie", device.Name+"="+device.Value)
+	_, err := e.svc.RevokeUser(anon(t.Context(), o.ws), u.ID)
 	require.NoError(t, err)
-	devices, err = e.svc.ListDevices(as(ctx, o.ws, u))
-	require.NoError(t, err)
-	assert.Empty(t, devices)
-	assert.NotNil(t, e.svc.RememberDevice(ctx, header, addr, u), "a forgotten browser is new again")
+	assert.Len(t, signIn(u), 2, "a forgotten browser is new again")
 }
 
 // The stamp moves with authenticated requests, at most once a minute.

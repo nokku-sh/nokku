@@ -13,11 +13,9 @@ When: {{ .EventTime }}
 
 IP address: {{ .IPAddress }}
 
-If this was not you, sign that device out and check your passkeys.
+If this was not you, sign that session out and check your passkeys.
 
-Review signed-in devices {{ .ProfileURL }}
-
-Device ID {{ .DeviceID }}
+See where you're signed in {{ .ProfileURL }}
 
 This is a security email about your account on {{ if .Operator.Name }}{{ .Operator.Name }}{{ else }}this Nokku server{{ end }}. If you did not do this, {{ if .Operator.SupportEmail }}contact {{ .Operator.SupportEmail }}{{ else }}tell your administrator{{ end }}.
 

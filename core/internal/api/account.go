@@ -8,7 +8,6 @@ import (
 	"connectrpc.com/connect/v2"
 
 	"google.golang.org/protobuf/types/known/durationpb"
-	"google.golang.org/protobuf/types/known/timestamppb"
 
 	nokkuv1 "github.com/nokku-sh/nokku/gen/nokku/v1"
 
@@ -209,24 +208,6 @@ func (s *accountService) ListAccountSessions(
 			Ip:             new(sess.Ip),
 		})
 	}
-	// Remembered devices are listed too, those rows are no sessions.
-	devices, err := s.cfg.IAM.ListDevices(ctx)
-	if err != nil {
-		return nil, err
-	}
-	for _, d := range devices {
-		out = append(out, &nokkuv1.AccountSession{
-			Id:             new(d.ID),
-			Kind:           nokkuv1.SessionKind_SESSION_KIND_DEVICE.Enum(),
-			Method:         nokkuv1.SignInMethod_SIGN_IN_METHOD_DEVICE.Enum(),
-			DpopThumbprint: new(""),
-			Current:        new(false),
-			ExpiresAt:      timestamppb.New(d.ExpiresAt),
-			LastSeenAt:     timestamppb.New(d.LastSeenAt),
-			UserAgent:      new(d.UserAgent),
-			Ip:             new(d.Ip),
-		})
-	}
 	return &nokkuv1.ListAccountSessionsResponse{Sessions: out}, nil
 }
 
@@ -238,11 +219,7 @@ func (s *accountService) RemoveSession(
 	if req.GetId() == current.ID {
 		return nil, errCurrentSession
 	}
-	// The id names a session or a remembered device, the list mixes both.
 	if err := s.cfg.IAM.DeleteOwnSession(ctx, req.GetId()); err != nil {
-		return nil, err
-	}
-	if err := s.cfg.IAM.ForgetDevice(ctx, req.GetId()); err != nil {
 		return nil, err
 	}
 	return &nokkuv1.RemoveSessionResponse{}, nil

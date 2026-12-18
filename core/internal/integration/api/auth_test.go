@@ -81,8 +81,8 @@ func TestMagicLinkSignIn(t *testing.T) {
 	assert.Equal(t, connect.CodeUnauthenticated, connect.CodeOf(err), "a spent link: %v", err)
 }
 
-// Removing a remembered device forgets it, and its cookie never signs in.
-func TestRememberedDeviceShowsInTheSessionsList(t *testing.T) {
+// The sessions list holds sessions only, and the device cookie never signs in.
+func TestRememberedDeviceIsNoSession(t *testing.T) {
 	cfg, srv := newTestAPI(t)
 	u := seedUser(t, cfg, testWorkspace.ID, nokkuv1.WorkspaceRole_WORKSPACE_ROLE_VIEWER)
 	link, err := cfg.IAM.IssueBootstrapLink(wsCtx(t), u)
@@ -112,32 +112,13 @@ func TestRememberedDeviceShowsInTheSessionsList(t *testing.T) {
 			clientOn(srv, header("Authorization", "Bearer "+bearer)),
 		)
 	}
-	kinds := func() map[nokkuv1.SessionKind]string {
-		t.Helper()
-		res, err := account(
-			cookies[sessionCookie],
-		).ListAccountSessions(t.Context(), &nokkuv1.ListAccountSessionsRequest{})
-		require.NoError(t, err)
-		out := make(map[nokkuv1.SessionKind]string)
-		for _, s := range res.GetSessions() {
-			out[s.GetKind()] = s.GetId()
-		}
-		return out
-	}
-	listed := kinds()
-	require.Contains(t, listed, nokkuv1.SessionKind_SESSION_KIND_BROWSER)
-	require.Contains(t, listed, nokkuv1.SessionKind_SESSION_KIND_DEVICE)
+	res, err := account(cookies[sessionCookie]).ListAccountSessions(t.Context(), &nokkuv1.ListAccountSessionsRequest{})
+	require.NoError(t, err)
+	require.Len(t, res.GetSessions(), 1, "the remembered device is listed as a session")
+	assert.Equal(t, nokkuv1.SessionKind_SESSION_KIND_BROWSER, res.GetSessions()[0].GetKind())
 
 	_, err = account(deviceCookie).ListAccountSessions(t.Context(), &nokkuv1.ListAccountSessionsRequest{})
 	assert.Equal(t, connect.CodeUnauthenticated, connect.CodeOf(err), "the device cookie signed in: %v", err)
-
-	_, err = account(
-		cookies[sessionCookie],
-	).RemoveSession(t.Context(), &nokkuv1.RemoveSessionRequest{Id: new(listed[nokkuv1.SessionKind_SESSION_KIND_DEVICE])})
-	require.NoError(t, err)
-	listed = kinds()
-	assert.Contains(t, listed, nokkuv1.SessionKind_SESSION_KIND_BROWSER, "forgetting a device ended the session")
-	assert.NotContains(t, listed, nokkuv1.SessionKind_SESSION_KIND_DEVICE)
 }
 
 // The audit log tells a deactivated account from an address nobody has.

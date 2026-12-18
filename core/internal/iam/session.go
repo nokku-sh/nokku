@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"strings"
 	"time"
-	"uuid"
 
 	nokkuv1 "github.com/nokku-sh/nokku/gen/nokku/v1"
 
@@ -156,7 +155,8 @@ func (s *Service) issue(ctx context.Context, q *db.Queries, p TokenParams) (*db.
 	return tok, token, nil
 }
 
-func (s *Service) completeLogin(ctx context.Context, u *db.User, method Method) (*http.Cookie, error) {
+// completeLogin also returns a device cookie for a browser new to u.
+func (s *Service) completeLogin(ctx context.Context, u *db.User, method Method) ([]*http.Cookie, error) {
 	sess, token, err := s.IssueSignIn(ctx, u, TokenParams{Kind: actor.KindUser, Method: method, TTL: sessionTTL})
 	if err != nil {
 		return nil, err
@@ -165,7 +165,11 @@ func (s *Service) completeLogin(ctx context.Context, u *db.User, method Method) 
 		ctx,
 		event{Action: actionLoginSucceeded, Kind: actor.KindUser, Method: method, UserID: u.ID, Email: u.Email},
 	)
-	return s.newCookie(sessionCookieName, token, *sess.ExpiresAt), nil
+	cookies := []*http.Cookie{s.newCookie(sessionCookieName, token, *sess.ExpiresAt)}
+	if c := s.rememberDevice(ctx, u, sess.ID); c != nil {
+		cookies = append(cookies, c)
+	}
+	return cookies, nil
 }
 
 // IssueDaemonSession replaces earlier sessions and does not expire. A deleted
@@ -183,27 +187,39 @@ func (s *Service) IssueDaemonSession(ctx context.Context, daemonID, binding stri
 	return token, err
 }
 
-// RememberDevice returns nil for a known browser. A new one gets a mail too.
-func (s *Service) RememberDevice(ctx context.Context, header http.Header, remoteAddr string, u *db.User) *http.Cookie {
+// rememberDevice ties the session to its browser. It returns nil for a known
+// browser, a new one gets a cookie and a mail.
+func (s *Service) rememberDevice(ctx context.Context, u *db.User, sessionID string) *http.Cookie {
+	meta, _ := actor.RequestMetaFromContext(ctx)
 	name := deviceCookiePrefix + u.ID
-	if raw := s.cookieValue(header, name); raw != "" && s.seenDevice(ctx, u.ID, deviceKey(raw)) {
-		return nil
+	if raw := s.cookieValue(meta.Header, name); raw != "" {
+		if id := s.seenDevice(ctx, u.ID, deviceKey(raw)); id != "" {
+			s.tieSession(ctx, sessionID, id)
+			return nil
+		}
 	}
 	token := crypto.RandomString(32)
-	meta := actor.RequestMeta{Header: header, RemoteAddr: remoteAddr}
 	d, err := s.addDevice(
 		ctx,
 		u,
 		deviceKey(token),
 		meta.UserAgent(),
-		deviceNameFromUA(header.Get("User-Agent")),
-		realip.Client(header, remoteAddr),
+		deviceNameFromUA(meta.Header.Get("User-Agent")),
+		realip.Client(meta.Header, meta.RemoteAddr),
 	)
 	if err != nil {
 		slog.Error("failed to remember device", "error", err)
 		return nil
 	}
+	s.tieSession(ctx, sessionID, d.ID)
 	return s.newCookie(name, token, d.ExpiresAt)
+}
+
+func (s *Service) tieSession(ctx context.Context, sessionID, deviceID string) {
+	err := s.conn.Tenant().SetAccessTokenDevice(ctx, &db.SetAccessTokenDeviceParams{ID: sessionID, DeviceID: &deviceID})
+	if err != nil {
+		slog.Error("failed to tie session to device", "error", err)
+	}
 }
 
 func deviceKey(cookie string) string {
@@ -211,12 +227,12 @@ func deviceKey(cookie string) string {
 }
 
 // seenDevice takes a failed lookup as new, a mail too many beats a missed one.
-func (s *Service) seenDevice(ctx context.Context, userID, key string) bool {
-	_, err := s.conn.Tenant().SeenKnownDevice(ctx, &db.SeenKnownDeviceParams{UserID: userID, Key: key, Now: s.now()})
+func (s *Service) seenDevice(ctx context.Context, userID, key string) string {
+	id, err := s.conn.Tenant().SeenKnownDevice(ctx, &db.SeenKnownDeviceParams{UserID: userID, Key: key, Now: s.now()})
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		slog.Error("failed to look up known devices", "error", err)
 	}
-	return err == nil
+	return id
 }
 
 // addDevice takes userAgent cleaned. ip is cleaned for the row, not the mail.
@@ -235,19 +251,6 @@ func (s *Service) addDevice(ctx context.Context, u *db.User, key, userAgent, nam
 	}
 	s.notifyNewDevice(ctx, u, d.ID, name, ip)
 	return d, nil
-}
-
-func (s *Service) ListDevices(ctx context.Context) ([]*db.KnownDevice, error) {
-	return s.conn.Tenant().ListKnownDevices(ctx, actor.UserIDFromContext(ctx))
-}
-
-// ForgetDevice only reaches the caller's own devices.
-func (s *Service) ForgetDevice(ctx context.Context, id string) error {
-	if _, err := uuid.Parse(id); err != nil {
-		return nil
-	}
-	return s.conn.Tenant().
-		DeleteKnownDevice(ctx, &db.DeleteKnownDeviceParams{UserID: actor.UserIDFromContext(ctx), ID: id})
 }
 
 // verifyToken stays in the request's workspace. Bad tokens fail before lookup.
@@ -318,7 +321,8 @@ func (s *Service) revokeSubject(ctx context.Context, subjectID string) (int64, e
 	return s.conn.Tenant().DeleteSubjectTokens(ctx, subjectID)
 }
 
-// DeleteOwnSession only reaches the caller's own sessions.
+// DeleteOwnSession only reaches the caller's own sessions. It forgets the
+// session's browser too, so the next sign-in there is mailed again.
 func (s *Service) DeleteOwnSession(ctx context.Context, id string) error {
 	userID := actor.UserIDFromContext(ctx)
 	if userID == "" {
@@ -330,9 +334,16 @@ func (s *Service) DeleteOwnSession(ctx context.Context, id string) error {
 			return err
 		}
 		for _, tok := range rows {
-			if tok.ID == id {
-				return q.DeleteAccessToken(ctx, tok.ID)
+			if tok.ID != id {
+				continue
 			}
+			if err := q.DeleteAccessToken(ctx, tok.ID); err != nil {
+				return err
+			}
+			if tok.DeviceID == nil {
+				return nil
+			}
+			return q.DeleteKnownDevice(ctx, &db.DeleteKnownDeviceParams{UserID: userID, ID: *tok.DeviceID})
 		}
 		return nil
 	})
@@ -372,7 +383,7 @@ func (s *Service) RequireRecentSignIn(ctx context.Context) error {
 
 // stepUp swaps the browser's session of u for a fresh one, so a stolen copy of
 // the old cookie never turns fresh.
-func (s *Service) stepUp(ctx context.Context, header http.Header, u *db.User, method Method) (*http.Cookie, error) {
+func (s *Service) stepUp(ctx context.Context, header http.Header, u *db.User, method Method) ([]*http.Cookie, error) {
 	_, old, err := s.AuthenticateToken(ctx, s.cookieValue(header, sessionCookieName), crypto.TokenSession)
 	if err != nil {
 		return nil, err
@@ -380,12 +391,12 @@ func (s *Service) stepUp(ctx context.Context, header http.Header, u *db.User, me
 	if deref(old.SubjectID) != u.ID {
 		return nil, errNotFresh
 	}
-	cookie, err := s.completeLogin(ctx, u, method)
+	cookies, err := s.completeLogin(ctx, u, method)
 	if err != nil {
 		return nil, err
 	}
 	if err := s.conn.Tenant().DeleteAccessToken(ctx, old.ID); err != nil {
 		return nil, err
 	}
-	return cookie, nil
+	return cookies, nil
 }

@@ -73,10 +73,10 @@ func TestMagicLinkSignIn(t *testing.T) {
 	_, _, err := e.svc.ConsumeMagicLink(anon(t.Context(), b.ws), token)
 	require.ErrorIs(t, err, iam.ErrInvalidToken, "a link of workspace a signed in on workspace b")
 
-	u, cookie, err := e.svc.ConsumeMagicLink(ctx, token)
+	u, cookies, err := e.svc.ConsumeMagicLink(ctx, token)
 	require.NoError(t, err)
 	assert.Equal(t, a.owner.ID, u.ID)
-	assert.Equal(t, sessionCookieName, cookie.Name)
+	assert.Equal(t, sessionCookieName, cookies[0].Name)
 	assert.Equal(t, 1, e.sessions(t, a.ws, a.owner.ID))
 
 	_, _, err = e.svc.ConsumeMagicLink(ctx, token)

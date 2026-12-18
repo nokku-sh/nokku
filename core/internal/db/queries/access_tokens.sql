@@ -55,6 +55,13 @@ SET
 WHERE
   id = @id;
 
+-- name: SetAccessTokenDevice :exec
+UPDATE access_tokens
+SET
+  device_id = @device_id
+WHERE
+  id = @id;
+
 -- name: DeleteAccessToken :exec
 DELETE FROM access_tokens
 WHERE

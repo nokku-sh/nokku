@@ -119,7 +119,7 @@ func (s *Service) IssueBootstrapLink(ctx context.Context, u *db.User) (string, e
 	return link, err
 }
 
-func (s *Service) ConsumeMagicLink(ctx context.Context, raw string) (*db.User, *http.Cookie, error) {
+func (s *Service) ConsumeMagicLink(ctx context.Context, raw string) (*db.User, []*http.Cookie, error) {
 	hash, ok := crypto.TokenHash(raw, crypto.TokenLogin)
 	if !ok {
 		return nil, nil, ErrInvalidToken
@@ -139,9 +139,9 @@ func (s *Service) ConsumeMagicLink(ctx context.Context, raw string) (*db.User, *
 	if err != nil {
 		return nil, nil, err
 	}
-	cookie, err := s.completeLogin(ctx, u, MethodMagicLink)
+	cookies, err := s.completeLogin(ctx, u, MethodMagicLink)
 	if err != nil {
 		return nil, nil, err
 	}
-	return u, cookie, nil
+	return u, cookies, nil
 }

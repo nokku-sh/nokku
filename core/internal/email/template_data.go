@@ -34,7 +34,6 @@ type newLoginTemplateData struct {
 	Operator Operator
 
 	ProfileURL string
-	DeviceID   string
 	DeviceName string
 	IPAddress  string
 	EventTime  string

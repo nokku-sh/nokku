@@ -31,7 +31,6 @@ const (
 	SessionKind_SESSION_KIND_UNSPECIFIED SessionKind = 0
 	SessionKind_SESSION_KIND_BROWSER     SessionKind = 1
 	SessionKind_SESSION_KIND_CLI         SessionKind = 2
-	SessionKind_SESSION_KIND_DEVICE      SessionKind = 3
 )
 
 // Enum value maps for SessionKind.
@@ -40,13 +39,11 @@ var (
 		0: "SESSION_KIND_UNSPECIFIED",
 		1: "SESSION_KIND_BROWSER",
 		2: "SESSION_KIND_CLI",
-		3: "SESSION_KIND_DEVICE",
 	}
 	SessionKind_value = map[string]int32{
 		"SESSION_KIND_UNSPECIFIED": 0,
 		"SESSION_KIND_BROWSER":     1,
 		"SESSION_KIND_CLI":         2,
-		"SESSION_KIND_DEVICE":      3,
 	}
 )
 
@@ -1193,12 +1190,11 @@ const file_nokku_v1_account_proto_rawDesc = "" +
 	"\x02id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x02id\"\x17\n" +
 	"\x15RemoveSessionResponse\"\x16\n" +
 	"\x14DeleteAccountRequest\"\x17\n" +
-	"\x15DeleteAccountResponse*t\n" +
+	"\x15DeleteAccountResponse*[\n" +
 	"\vSessionKind\x12\x1c\n" +
 	"\x18SESSION_KIND_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14SESSION_KIND_BROWSER\x10\x01\x12\x14\n" +
-	"\x10SESSION_KIND_CLI\x10\x02\x12\x17\n" +
-	"\x13SESSION_KIND_DEVICE\x10\x03*\x9d\x01\n" +
+	"\x10SESSION_KIND_CLI\x10\x02*\x9d\x01\n" +
 	"\fSignInMethod\x12\x1e\n" +
 	"\x1aSIGN_IN_METHOD_UNSPECIFIED\x10\x00\x12\x1a\n" +
 	"\x16SIGN_IN_METHOD_PASSKEY\x10\x01\x12\x1d\n" +

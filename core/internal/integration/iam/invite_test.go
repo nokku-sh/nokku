@@ -52,12 +52,12 @@ func TestInviteCreatesOneAccount(t *testing.T) {
 	_, _, err = e.svc.AcceptInvite(anon(t.Context(), b.ws), token, "New")
 	require.ErrorIs(t, err, iam.ErrInviteSpent, "an invite of workspace a joined workspace b")
 
-	u, cookie, err := e.svc.AcceptInvite(ctx, token, " New ")
+	u, cookies, err := e.svc.AcceptInvite(ctx, token, " New ")
 	require.NoError(t, err)
 	assert.Equal(t, email, u.Email)
 	assert.Equal(t, "New", u.Name)
 	assert.Equal(t, editor, u.Role, "the role comes from the invite")
-	assert.Equal(t, sessionCookieName, cookie.Name)
+	assert.Equal(t, sessionCookieName, cookies[0].Name)
 	assert.Equal(t, 1, e.sessions(t, a.ws, u.ID))
 
 	_, _, err = e.svc.AcceptInvite(ctx, token, "Again")

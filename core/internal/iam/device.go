@@ -309,10 +309,12 @@ func (h *DeviceFlow) Poll(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		// Only a key new to the account is mailed, so the mail stays rare.
-		if !h.svc.seenDevice(ctx, u.ID, binding) {
-			if _, err := h.svc.addDevice(ctx, u, binding, sess.UserAgent, sess.Label, sess.Ip); err != nil {
-				slog.Error("failed to remember terminal", "error", err)
-			}
+		if id := h.svc.seenDevice(ctx, u.ID, binding); id != "" {
+			h.svc.tieSession(ctx, sess.ID, id)
+		} else if d, err := h.svc.addDevice(ctx, u, binding, sess.UserAgent, sess.Label, sess.Ip); err != nil {
+			slog.Error("failed to remember terminal", "error", err)
+		} else {
+			h.svc.tieSession(ctx, sess.ID, d.ID)
 		}
 		h.svc.record(ctx, event{
 			Action: actionLoginSucceeded,

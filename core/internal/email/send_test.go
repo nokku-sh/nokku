@@ -219,7 +219,7 @@ func TestSendTemplate_MessageAndData(t *testing.T) {
 	require.NoError(t, err)
 	msg := sender.sent[0]
 	assert.Contains(t, msg.HTML, "203.0.113.7", "body missing IP address")
-	assert.Contains(t, msg.HTML, "device-42", "body missing device id")
+	assert.NotContains(t, msg.HTML, "device-42", "the body shows the device id, the sessions list has none")
 	assert.Contains(t, msg.HTML, "https://acme.nokku.sh/profile/security", "body missing profile URL")
 	assert.Equal(t, "New sign-in from Web browser", msg.Subject)
 	assert.Contains(t, msg.Text, "203.0.113.7", "text part missing the IP address")

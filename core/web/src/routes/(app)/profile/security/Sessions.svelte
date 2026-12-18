@@ -9,7 +9,7 @@
 	import { SessionKind } from '#lib/gen/nokku/v1/account_pb.js';
 	import { UseClipboard } from '#lib/hooks/use-clipboard.svelte.js';
 	import { formatTs, nkLoginCommand } from '#lib/utils.js';
-	import { Check, Copy, LogOut, Monitor, Smartphone, Terminal } from '@lucide/svelte';
+	import { Check, Copy, LogOut, Monitor, Terminal } from '@lucide/svelte';
 	import { confirm } from '#lib/hooks/index.js';
 
 	const sessions = session.list();
@@ -20,8 +20,7 @@
 
 	const otherSessions = $derived((sessions.data ?? []).filter((s) => !s.current));
 
-	const kindIcon = (kind: SessionKind) =>
-		kind === SessionKind.CLI ? Terminal : kind === SessionKind.DEVICE ? Smartphone : Monitor;
+	const kindIcon = (kind: SessionKind) => (kind === SessionKind.CLI ? Terminal : Monitor);
 
 	const login = nkLoginCommand();
 	const clipboard = new UseClipboard({ delay: 1500 });

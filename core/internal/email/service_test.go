@@ -93,7 +93,6 @@ func TestRenderTemplates(t *testing.T) {
 			name: "new-login",
 			data: newLoginTemplateData{
 				ProfileURL: "https://acme.nokku.sh/profile/security",
-				DeviceID:   "device-id",
 				DeviceName: "Web browser",
 				EventTime:  "just now",
 				IPAddress:  "203.0.113.7",

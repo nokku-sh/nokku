@@ -325,7 +325,6 @@ func (s *Service) SendNewLoginEmail(
 		data: newLoginTemplateData{
 			Operator:   s.Operator,
 			ProfileURL: profileURL(ctx),
-			DeviceID:   deviceID,
 			DeviceName: deviceName,
 			IPAddress:  ip,
 			EventTime:  time.Now().UTC().Format(mailTime),

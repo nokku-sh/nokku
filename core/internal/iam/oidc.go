@@ -157,13 +157,13 @@ func (h *oidcFlow) Callback(w http.ResponseWriter, r *http.Request) {
 
 	id := identityFrom(cfg, idToken, claims)
 	if st.StepUp {
-		cookie, err := h.stepUp(r.Context(), r.Header, id)
+		cookies, err := h.stepUp(r.Context(), r.Header, id)
 		if err != nil {
 			slog.Warn("sso step-up rejected", "error", err, "provider", cfg.ProviderID)
 			fail(w, r, "wrong account")
 			return
 		}
-		http.SetCookie(w, cookie)
+		setCookies(w, cookies)
 		h.finish(w, r, flowID, st.ReturnTo)
 		return
 	}
@@ -192,15 +192,12 @@ func (h *oidcFlow) Callback(w http.ResponseWriter, r *http.Request) {
 	}
 	// A link keeps its session, a new one would pass the fresh sign-in checks.
 	if st.LinkUserID == "" {
-		cookie, err := h.svc.completeLogin(r.Context(), u, MethodOIDC)
+		cookies, err := h.svc.completeLogin(r.Context(), u, MethodOIDC)
 		if err != nil {
 			fail(w, r, "login refused")
 			return
 		}
-		http.SetCookie(w, cookie)
-		if c := h.svc.RememberDevice(r.Context(), r.Header, r.RemoteAddr, u); c != nil {
-			http.SetCookie(w, c)
-		}
+		setCookies(w, cookies)
 	}
 	h.finish(w, r, flowID, st.ReturnTo)
 }
@@ -214,7 +211,7 @@ func (h *oidcFlow) finish(w http.ResponseWriter, r *http.Request, flowID, return
 }
 
 // stepUp takes only an identity linked already, it never links one.
-func (h *oidcFlow) stepUp(ctx context.Context, header http.Header, id oidcIdentity) (*http.Cookie, error) {
+func (h *oidcFlow) stepUp(ctx context.Context, header http.Header, id oidcIdentity) ([]*http.Cookie, error) {
 	q := h.svc.conn.Tenant()
 	cred, err := q.FindOIDCIdentity(ctx, &db.FindOIDCIdentityParams{ProviderID: id.ProviderID, Subject: id.Subject})
 	if err != nil {

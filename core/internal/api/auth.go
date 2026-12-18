@@ -69,7 +69,7 @@ func (s *authService) ConsumeMagicLink(
 	req *nokkuv1.ConsumeMagicLinkRequest,
 ) (*nokkuv1.ConsumeMagicLinkResponse, error) {
 	ci, _ := connect.CallInfoForServerContext(ctx)
-	u, cookie, err := s.cfg.IAM.ConsumeMagicLink(ctx, req.GetToken())
+	u, cookies, err := s.cfg.IAM.ConsumeMagicLink(ctx, req.GetToken())
 	switch {
 	case errors.Is(err, iam.ErrInactive):
 		return nil, errAccountInactive
@@ -87,9 +87,7 @@ func (s *authService) ConsumeMagicLink(
 	case err != nil:
 		return nil, err
 	}
-	setCookie(ci, cookie)
-	meta, _ := actor.RequestMetaFromContext(ctx)
-	if c := s.cfg.IAM.RememberDevice(ctx, meta.Header, meta.RemoteAddr, u); c != nil {
+	for _, c := range cookies {
 		setCookie(ci, c)
 	}
 	return &nokkuv1.ConsumeMagicLinkResponse{User: u.ToProto()}, nil

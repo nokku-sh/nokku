@@ -90,7 +90,7 @@ func (s *Service) LookupInvite(ctx context.Context, raw string) (*db.GetInviteRo
 }
 
 // AcceptInvite alone spends an invite, so a mail scanner burns none.
-func (s *Service) AcceptInvite(ctx context.Context, raw, name string) (*db.User, *http.Cookie, error) {
+func (s *Service) AcceptInvite(ctx context.Context, raw, name string) (*db.User, []*http.Cookie, error) {
 	hash, ok := crypto.TokenHash(raw, crypto.TokenInvite)
 	if !ok {
 		return nil, nil, ErrInviteSpent
@@ -123,9 +123,9 @@ func (s *Service) AcceptInvite(ctx context.Context, raw, name string) (*db.User,
 	s.record(ctx, event{
 		Action: actionUserCreated, Kind: actor.KindUser, Method: MethodMagicLink, UserID: u.ID, Email: u.Email,
 	})
-	cookie, err := s.completeLogin(ctx, u, MethodMagicLink)
+	cookies, err := s.completeLogin(ctx, u, MethodMagicLink)
 	if err != nil {
 		return nil, nil, err
 	}
-	return u, cookie, nil
+	return u, cookies, nil
 }

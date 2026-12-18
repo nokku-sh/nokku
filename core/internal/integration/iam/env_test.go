@@ -204,12 +204,17 @@ func (e *testEnv) oidcCredential(
 
 func (e *testEnv) sessions(t *testing.T, ws actor.Workspace, subjectID string) int {
 	t.Helper()
+	return len(e.sessionRows(t, ws, subjectID))
+}
+
+func (e *testEnv) sessionRows(t *testing.T, ws actor.Workspace, subjectID string) []*db.AccessToken {
+	t.Helper()
 	var rows []*db.AccessToken
 	require.NoError(t, e.in(t, ws, func(q *db.Queries) (err error) {
 		rows, err = q.ListUserSessions(t.Context(), subjectID)
 		return err
 	}))
-	return len(rows)
+	return rows
 }
 
 func (e *testEnv) passkeys(t *testing.T, ws actor.Workspace, userID string) int {

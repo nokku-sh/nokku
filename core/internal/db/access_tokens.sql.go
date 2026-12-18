@@ -72,7 +72,7 @@ VALUES
     $11
   )
 RETURNING
-  id, token_hash, workspace_id, kind, user_id, service_account_id, daemon_id, subject_id, method, dpop_thumbprint, ssh_key, label, ip, user_agent, expires_at, last_seen_at, created_at
+  id, token_hash, workspace_id, kind, user_id, service_account_id, daemon_id, subject_id, method, dpop_thumbprint, ssh_key, label, ip, user_agent, device_id, expires_at, last_seen_at, created_at
 `
 
 type CreateAccessTokenParams struct {
@@ -119,6 +119,7 @@ func (q *Queries) CreateAccessToken(ctx context.Context, arg *CreateAccessTokenP
 		&i.Label,
 		&i.Ip,
 		&i.UserAgent,
+		&i.DeviceID,
 		&i.ExpiresAt,
 		&i.LastSeenAt,
 		&i.CreatedAt,
@@ -250,7 +251,7 @@ func (q *Queries) DeleteSubjectTokens(ctx context.Context, subjectID string) (in
 
 const getAccessToken = `-- name: GetAccessToken :one
 SELECT
-  id, token_hash, workspace_id, kind, user_id, service_account_id, daemon_id, subject_id, method, dpop_thumbprint, ssh_key, label, ip, user_agent, expires_at, last_seen_at, created_at
+  id, token_hash, workspace_id, kind, user_id, service_account_id, daemon_id, subject_id, method, dpop_thumbprint, ssh_key, label, ip, user_agent, device_id, expires_at, last_seen_at, created_at
 FROM
   access_tokens
 WHERE
@@ -275,6 +276,7 @@ func (q *Queries) GetAccessToken(ctx context.Context, tokenHash crypto.HashedTok
 		&i.Label,
 		&i.Ip,
 		&i.UserAgent,
+		&i.DeviceID,
 		&i.ExpiresAt,
 		&i.LastSeenAt,
 		&i.CreatedAt,
@@ -284,7 +286,7 @@ func (q *Queries) GetAccessToken(ctx context.Context, tokenHash crypto.HashedTok
 
 const listSCIMTokens = `-- name: ListSCIMTokens :many
 SELECT
-  id, token_hash, workspace_id, kind, user_id, service_account_id, daemon_id, subject_id, method, dpop_thumbprint, ssh_key, label, ip, user_agent, expires_at, last_seen_at, created_at
+  id, token_hash, workspace_id, kind, user_id, service_account_id, daemon_id, subject_id, method, dpop_thumbprint, ssh_key, label, ip, user_agent, device_id, expires_at, last_seen_at, created_at
 FROM
   access_tokens
 WHERE
@@ -317,6 +319,7 @@ func (q *Queries) ListSCIMTokens(ctx context.Context) ([]*AccessToken, error) {
 			&i.Label,
 			&i.Ip,
 			&i.UserAgent,
+			&i.DeviceID,
 			&i.ExpiresAt,
 			&i.LastSeenAt,
 			&i.CreatedAt,
@@ -333,7 +336,7 @@ func (q *Queries) ListSCIMTokens(ctx context.Context) ([]*AccessToken, error) {
 
 const listServiceAccountTokens = `-- name: ListServiceAccountTokens :many
 SELECT
-  id, token_hash, workspace_id, kind, user_id, service_account_id, daemon_id, subject_id, method, dpop_thumbprint, ssh_key, label, ip, user_agent, expires_at, last_seen_at, created_at
+  id, token_hash, workspace_id, kind, user_id, service_account_id, daemon_id, subject_id, method, dpop_thumbprint, ssh_key, label, ip, user_agent, device_id, expires_at, last_seen_at, created_at
 FROM
   access_tokens
 WHERE
@@ -366,6 +369,7 @@ func (q *Queries) ListServiceAccountTokens(ctx context.Context, serviceAccountID
 			&i.Label,
 			&i.Ip,
 			&i.UserAgent,
+			&i.DeviceID,
 			&i.ExpiresAt,
 			&i.LastSeenAt,
 			&i.CreatedAt,
@@ -382,7 +386,7 @@ func (q *Queries) ListServiceAccountTokens(ctx context.Context, serviceAccountID
 
 const listUserSessions = `-- name: ListUserSessions :many
 SELECT
-  id, token_hash, workspace_id, kind, user_id, service_account_id, daemon_id, subject_id, method, dpop_thumbprint, ssh_key, label, ip, user_agent, expires_at, last_seen_at, created_at
+  id, token_hash, workspace_id, kind, user_id, service_account_id, daemon_id, subject_id, method, dpop_thumbprint, ssh_key, label, ip, user_agent, device_id, expires_at, last_seen_at, created_at
 FROM
   access_tokens
 WHERE
@@ -415,6 +419,7 @@ func (q *Queries) ListUserSessions(ctx context.Context, userID string) ([]*Acces
 			&i.Label,
 			&i.Ip,
 			&i.UserAgent,
+			&i.DeviceID,
 			&i.ExpiresAt,
 			&i.LastSeenAt,
 			&i.CreatedAt,
@@ -427,6 +432,24 @@ func (q *Queries) ListUserSessions(ctx context.Context, userID string) ([]*Acces
 		return nil, err
 	}
 	return items, nil
+}
+
+const setAccessTokenDevice = `-- name: SetAccessTokenDevice :exec
+UPDATE access_tokens
+SET
+  device_id = $1
+WHERE
+  id = $2
+`
+
+type SetAccessTokenDeviceParams struct {
+	DeviceID *string `json:"deviceId"`
+	ID       string  `json:"id"`
+}
+
+func (q *Queries) SetAccessTokenDevice(ctx context.Context, arg *SetAccessTokenDeviceParams) error {
+	_, err := q.db.Exec(ctx, setAccessTokenDevice, arg.DeviceID, arg.ID)
+	return err
 }
 
 const spendJobToken = `-- name: SpendJobToken :exec

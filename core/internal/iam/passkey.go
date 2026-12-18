@@ -218,12 +218,12 @@ func (f *passkeyFlow) FinishStepUp(w http.ResponseWriter, r *http.Request) {
 	if _, ok := f.finishAssertion(w, r, me); !ok {
 		return
 	}
-	cookie, err := f.svc.stepUp(r.Context(), r.Header, me.user, MethodPasskey)
+	cookies, err := f.svc.stepUp(r.Context(), r.Header, me.user, MethodPasskey)
 	if err != nil {
 		writeLoginError(w, err)
 		return
 	}
-	http.SetCookie(w, cookie)
+	setCookies(w, cookies)
 	WriteJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
@@ -270,15 +270,12 @@ func (f *passkeyFlow) finishAssertion(w http.ResponseWriter, r *http.Request, me
 
 func (f *passkeyFlow) signIn(w http.ResponseWriter, r *http.Request, u *db.User) {
 	ctx := r.Context()
-	cookie, err := f.svc.completeLogin(ctx, u, MethodPasskey)
+	cookies, err := f.svc.completeLogin(ctx, u, MethodPasskey)
 	if err != nil {
 		writeLoginError(w, err)
 		return
 	}
-	http.SetCookie(w, cookie)
-	if c := f.svc.RememberDevice(ctx, r.Header, r.RemoteAddr, u); c != nil {
-		http.SetCookie(w, c)
-	}
+	setCookies(w, cookies)
 	WriteJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 

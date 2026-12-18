@@ -171,6 +171,7 @@ CREATE TABLE known_devices (
   expires_at TIMESTAMPTZ NOT NULL,
   last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (workspace_id, id),
   UNIQUE (workspace_id, user_id, key),
   FOREIGN KEY (workspace_id, user_id) REFERENCES users (workspace_id, id) ON DELETE CASCADE
 );
@@ -251,10 +252,12 @@ CREATE TABLE access_tokens (
   label TEXT NOT NULL DEFAULT '',
   ip TEXT NOT NULL DEFAULT '',
   user_agent TEXT NOT NULL DEFAULT '',
+  device_id UUID,
   expires_at TIMESTAMPTZ,
   last_seen_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   FOREIGN KEY (workspace_id, user_id) REFERENCES users (workspace_id, id) ON DELETE CASCADE,
+  FOREIGN KEY (workspace_id, device_id) REFERENCES known_devices (workspace_id, id) ON DELETE SET NULL (device_id),
   FOREIGN KEY (workspace_id, service_account_id) REFERENCES service_accounts (workspace_id, id) ON DELETE CASCADE,
   CHECK ((kind IN ('user', 'cli')) = (user_id IS NOT NULL)),
   CHECK ((kind = 'daemon') = (daemon_id IS NOT NULL)),

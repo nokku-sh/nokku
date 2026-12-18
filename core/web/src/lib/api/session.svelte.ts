@@ -42,8 +42,6 @@ export function sessionKindLabel(kind: SessionKind): string {
 			return 'Browser';
 		case SessionKind.CLI:
 			return 'CLI';
-		case SessionKind.DEVICE:
-			return 'Remembered device';
 		default:
 			return 'Session';
 	}

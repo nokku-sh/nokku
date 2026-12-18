@@ -10,7 +10,6 @@ import (
 
 	nokkuv1 "github.com/nokku-sh/nokku/gen/nokku/v1"
 
-	"github.com/nokku-sh/nokku/core/internal/actor"
 	"github.com/nokku-sh/nokku/core/internal/app"
 	"github.com/nokku-sh/nokku/core/internal/audit"
 	"github.com/nokku-sh/nokku/core/internal/db"
@@ -50,7 +49,7 @@ func (s *invitationService) AcceptInvitation(
 	req *nokkuv1.AcceptInvitationRequest,
 ) (*nokkuv1.AcceptInvitationResponse, error) {
 	ci, _ := connect.CallInfoForServerContext(ctx)
-	u, cookie, err := s.cfg.IAM.AcceptInvite(ctx, req.GetToken(), req.GetName())
+	u, cookies, err := s.cfg.IAM.AcceptInvite(ctx, req.GetToken(), req.GetName())
 	switch {
 	case errors.Is(err, iam.ErrEmailTaken):
 		return nil, connect.NewError(
@@ -61,9 +60,7 @@ func (s *invitationService) AcceptInvitation(
 		return nil, err
 	}
 	audit.SetTarget(ctx, u.ID)
-	setCookie(ci, cookie)
-	meta, _ := actor.RequestMetaFromContext(ctx)
-	if c := s.cfg.IAM.RememberDevice(ctx, meta.Header, meta.RemoteAddr, u); c != nil {
+	for _, c := range cookies {
 		setCookie(ci, c)
 	}
 	return &nokkuv1.AcceptInvitationResponse{User: u.ToProto()}, nil
