@@ -26,11 +26,10 @@
 	>
 		<TriangleAlert class="size-4 shrink-0" />
 		{#if expired}
-			The license expired on {formatTs(status.expiresAt)}. Activate the renewed key to turn licensed
-			features back on
+			The license expired on {formatTs(status.expiresAt)}. Licensed features are off until it renews
 		{:else}
 			The license expires in {status.daysLeft}
-			{status.daysLeft === 1 ? 'day' : 'days'}. Activate the renewed key
+			{status.daysLeft === 1 ? 'day' : 'days'} and has not renewed yet
 		{/if}
 	</a>
 {/if}

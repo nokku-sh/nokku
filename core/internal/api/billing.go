@@ -113,10 +113,10 @@ func (s *billingService) ActivateLicense(
 			"This license key is not valid. Paste it exactly as it came in the email.")
 	case errors.Is(err, entitlement.ErrLicenseExpired):
 		return nil, connect.NewError(connect.CodeInvalidArgument,
-			"This license key has already expired. Use the key from your latest renewal email.")
+			"This license key has already expired. Paste the key of a license that is still paid.")
 	case errors.Is(err, entitlement.ErrLicenseShorter):
 		return nil, connect.NewError(connect.CodeFailedPrecondition,
-			"The active license is valid for longer than this key.")
+			"This is an older key of the active license, the active key is valid for longer.")
 	case errors.Is(err, entitlement.ErrLicenseInUse):
 		return nil, connect.NewError(connect.CodeAlreadyExists,
 			"This license is already active in another workspace.")

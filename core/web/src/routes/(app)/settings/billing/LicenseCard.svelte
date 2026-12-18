@@ -48,8 +48,8 @@
 	const activateLabels: Record<typeof phase, string> = {
 		none: 'Activate a key',
 		active: 'Activate a newer key',
-		expiring: 'Activate a renewed key',
-		expired: 'Activate a renewed key'
+		expiring: 'Activate a new key',
+		expired: 'Activate a new key'
 	};
 	const licensed = $derived(phase === 'active' || phase === 'expiring');
 	// The one note the card shows, the most urgent first.
@@ -93,7 +93,7 @@
 		{#if !hosted}
 			<Field.Description>
 				Setting <code class="font-mono text-foreground">NOKKU_LICENSE_KEY</code> on the server works too.
-				The key that is valid longest wins.
+				The server applies it at every start, unless it is an older key of the active license.
 			</Field.Description>
 		{/if}
 	</Field.Field>
@@ -169,8 +169,11 @@
 					<ShieldAlert />
 					<Alert.Title>Expires in {plural(status.daysLeft ?? 0, 'day')}</Alert.Title>
 					<Alert.Description>
-						A renewed key arrives by email when the license renews. A {place} that is online picks it
-						up by itself, otherwise activate it here to keep the licensed features without a gap.
+						The license has not renewed yet. If it should, check the payment under Manage seats and
+						payment.
+						{hosted
+							? 'The renewal applies here by itself.'
+							: 'A server that is online picks up the renewal by itself, one without internet needs the new key activated here.'}
 					</Alert.Description>
 				</Alert.Root>
 			{:else if alert === 'expired'}
@@ -218,9 +221,9 @@
 			</div>
 			{#if licensed}
 				<p class="text-xs text-muted-foreground">
-					New seats show up here when you come back to this page.{hosted
+					New seats show up here when you come back to this page{hosted
 						? ''
-						: ' A server without internet needs the new key from the email.'}
+						: ', while the server is online'}.
 				</p>
 			{/if}
 		{:else}

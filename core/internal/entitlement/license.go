@@ -17,8 +17,9 @@ import (
 )
 
 const (
-	licenseApp      = "NOKKU"
-	licenseWarnDays = 30
+	licenseApp = "NOKKU"
+	// The grace days of the inkan worker, a key with less left missed its renewal.
+	licenseWarnDays = 14
 	// Trades a held key for the current one. Only the key is sent.
 	licenseRefreshURL = "https://license.nokku.sh/refresh"
 	renewEvery        = 24 * time.Hour
@@ -32,7 +33,7 @@ const (
 var (
 	ErrLicenseInvalid     = errors.New("license key is not valid")
 	ErrLicenseExpired     = errors.New("license key has expired")
-	ErrLicenseShorter     = errors.New("the active license is valid for longer than this key")
+	ErrLicenseShorter     = errors.New("this is an older key of the active license")
 	ErrLicenseUnsupported = errors.New("this build cannot verify license keys")
 	ErrLicenseInUse       = errors.New("this license is active in another workspace")
 )
@@ -140,22 +141,23 @@ func (s *Service) refresh(ctx context.Context, workspaceID, key string) error {
 	if err != nil {
 		return err
 	}
-	if err := s.storeLicense(ctx, workspaceID, fresh, claims); err != nil && !errors.Is(err, ErrLicenseShorter) {
-		return err
-	}
-	return nil
+	return s.saveLicense(ctx, workspaceID, fresh, claims)
 }
 
-// storeLicense refuses a shorter key, so an old one cannot undo a renewal.
+// storeLicense refuses an older key of the held license, so it cannot undo a renewal.
 func (s *Service) storeLicense(ctx context.Context, workspaceID, key string, claims *license.Claims) error {
 	held, err := s.Status(ctx, workspaceID)
 	if err != nil {
 		return err
 	}
-	if held.License != nil && validUntil(claims) < validUntil(held.License) {
+	if l := held.License; l != nil && l.ID == claims.ID && validUntil(claims) < validUntil(l) {
 		return ErrLicenseShorter
 	}
+	return s.saveLicense(ctx, workspaceID, key, claims)
+}
 
+// saveLicense takes a shorter key too, the worker cuts one short after a refund.
+func (s *Service) saveLicense(ctx context.Context, workspaceID, key string, claims *license.Claims) error {
 	var licenseID *string
 	if claims.ID != "" {
 		licenseID = new(claims.ID)
@@ -164,7 +166,7 @@ func (s *Service) storeLicense(ctx context.Context, workspaceID, key string, cla
 	if claims.ExpiresAt != 0 {
 		endsAt = new(time.Unix(claims.ExpiresAt, 0).UTC())
 	}
-	err = s.conn.Sys().SetLicense(ctx, &db.SetLicenseParams{
+	err := s.conn.Sys().SetLicense(ctx, &db.SetLicenseParams{
 		WorkspaceID: workspaceID,
 		Key:         license.Clean(key),
 		LicenseID:   licenseID,
@@ -229,7 +231,7 @@ func reportLicense(c *license.Claims) {
 			"expired_at", expires,
 			"data_kept_until", HoldEnd(expires))
 	case left < licenseWarnDays*24*time.Hour:
-		slog.Warn("license expires soon, activate the renewed key under Billing",
+		slog.Warn("license expires soon and has not renewed yet",
 			"expires_at", expires, "days_left", int(math.Ceil(left.Hours()/24)))
 	default:
 	}

@@ -100,25 +100,30 @@ func TestActivateLicense_IsPerWorkspace(t *testing.T) {
 	assert.Equal(t, entitlement.PlanCommunity, sut.Resolve(ctx, other).Name, "a key must not reach another workspace")
 }
 
-func TestActivateLicense_LongestValidKeyWins(t *testing.T) {
+func TestActivateLicense_RefusesAnOlderKeyOfTheSameLicense(t *testing.T) {
 	cfg, _ := newTestAPI(t)
 	ctx := t.Context()
 	pubHex, sign := newSigner(t)
 	sut, err := entitlement.New(ctx, cfg.Conn, pubHex, modeSelfHosted)
 	require.NoError(t, err)
 	ws := seedOtherWorkspace(t, cfg)
-	expiring := func(in time.Duration) string {
-		return sign(license.Claims{Plan: entitlement.PlanEnterprise, ExpiresAt: time.Now().Add(in).Unix()})
+	expiring := func(id string, in time.Duration) string {
+		return sign(license.Claims{Plan: entitlement.PlanEnterprise, ID: id, ExpiresAt: time.Now().Add(in).Unix()})
 	}
 
-	require.NoError(t, sut.ActivateLicense(ctx, ws, expiring(24*time.Hour)))
-	require.NoError(t, sut.ActivateLicense(ctx, ws, expiring(365*24*time.Hour)), "a renewal replaces the key")
-	require.ErrorIs(t, sut.ActivateLicense(ctx, ws, expiring(48*time.Hour)), entitlement.ErrLicenseShorter,
+	require.NoError(t, sut.ActivateLicense(ctx, ws, expiring("sub_a", 24*time.Hour)))
+	require.NoError(t, sut.ActivateLicense(ctx, ws, expiring("sub_a", 365*24*time.Hour)), "a renewal replaces the key")
+	require.ErrorIs(t, sut.ActivateLicense(ctx, ws, expiring("sub_a", 48*time.Hour)), entitlement.ErrLicenseShorter,
 		"an old key must not undo a renewal")
+	require.NoError(t, sut.ActivateLicense(ctx, ws, expiring("sub_b", 30*24*time.Hour)),
+		"another license replaces the key, also a shorter one")
 
-	require.NoError(t, sut.ActivateLicense(ctx, ws, sign(license.Claims{Plan: entitlement.PlanEnterprise})))
-	assert.ErrorIs(t, sut.ActivateLicense(ctx, ws, expiring(2*365*24*time.Hour)), entitlement.ErrLicenseShorter,
-		"nothing outlasts a key that never expires")
+	require.NoError(
+		t,
+		sut.ActivateLicense(ctx, ws, sign(license.Claims{Plan: entitlement.PlanEnterprise, ID: "lic_c"})),
+	)
+	assert.NoError(t, sut.ActivateLicense(ctx, ws, expiring("sub_d", 30*24*time.Hour)),
+		"a key that never expires can be replaced by another license")
 }
 
 // The hosted service could not tell two workspaces on one license apart otherwise.

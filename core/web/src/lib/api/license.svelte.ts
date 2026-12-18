@@ -4,8 +4,8 @@ import { timestampDate, type Timestamp } from '@bufbuild/protobuf/wkt';
 import { toast } from 'svelte-sonner';
 
 const DAY = 86_400_000;
-// The reminder starts this long before expiry, data limits hold this long after. See holdDays in internal/entitlement.
-const WARN_DAYS = 30;
+// The reminder starts this long before expiry, data limits hold this long after. See internal/entitlement.
+const WARN_DAYS = 14;
 export const HOLD_DAYS = 30;
 
 type LicenseState = 'none' | 'active' | 'expiring' | 'expired';
