@@ -23,7 +23,7 @@ internal/crypto/kms/kms.go Keyset.load Sys GetKeysetData
 internal/crypto/kms/kms.go Keyset.load Sys InsertKeyset
 internal/daemon/retire.go Retire SysTx DeleteRetiredDaemons,QuietStateChange
 internal/entitlement/license.go Service.renewAll Sys ListLicenses
-internal/entitlement/license.go Service.storeLicense Sys SetLicense
+internal/entitlement/license.go Service.saveLicense Sys SetLicense
 internal/entitlement/limits.go Service.CheckResources Sys CountWorkspaceResources
 internal/entitlement/resolve.go Service.Status Sys GetLicense
 internal/iam/cleanup.go Service.cleanup Sys DeleteExpiredAccessTokens
