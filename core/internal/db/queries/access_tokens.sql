@@ -48,6 +48,24 @@ FROM
 WHERE
   token_hash = @token_hash;
 
+-- name: HasBrowserSession :one
+-- A new sign-in replaces the session, the browser stays the same.
+SELECT
+  EXISTS (
+    SELECT
+      1
+    FROM
+      access_tokens
+    WHERE
+      subject_id = @user_id::UUID
+      AND kind = 'user'
+      AND (
+        id = @id
+        OR device_id = sqlc.narg('device_id')::UUID
+      )
+      AND expires_at > NOW()
+  );
+
 -- name: TouchAccessToken :exec
 UPDATE access_tokens
 SET
@@ -56,11 +74,28 @@ WHERE
   id = @id;
 
 -- name: SetAccessTokenDevice :exec
+-- A new sign-in overwrites the cookie, so nobody can use the browser's last session again.
+WITH
+  replaced AS (
+    DELETE FROM access_tokens old
+    WHERE
+      old.subject_id = (
+        SELECT
+          signed_in.subject_id
+        FROM
+          access_tokens signed_in
+        WHERE
+          signed_in.id = @id
+      )
+      AND old.device_id = @device_id
+      AND old.kind = 'user'
+      AND old.id <> @id
+  )
 UPDATE access_tokens
 SET
   device_id = @device_id
 WHERE
-  id = @id;
+  access_tokens.id = @id;
 
 -- name: DeleteAccessToken :exec
 DELETE FROM access_tokens

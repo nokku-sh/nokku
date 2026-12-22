@@ -118,7 +118,7 @@ The daemon authenticates to the core with DPoP, so its session token is bound to
 ### What a session may do
 
 - **Sessions run as the target OS user.** The daemon runs as root only so it can drop privileges, and refuses to serve SSH without root. A test running as root in a container checks that the shell, exec, file transfer, both kinds of port forward and the agent socket all reach the OS as the user.
-- **The client environment is an allowlist.** Only locale and terminal variables are accepted, like `TERM`, `LANG`, `LC_*` and `TZ`. Never `PATH`, `LD_*`, `BASH_ENV`, `ENV` or `SSH_*`.
+- **The client environment is an allowlist.** Only locale and terminal variables are accepted, like `TERM`, `LANG`, `LC_*` and `TZ`, at most 64 of them with 4 KB each. Never `PATH`, `LD_*`, `BASH_ENV`, `ENV` or `SSH_*`.
 - **Only modern algorithms are offered.** The modern set Go's SSH library supports. SHA-1 key exchange, `hmac-sha1-96`, `ssh-rsa` signatures and DSA keys are refused.
 - **Remote forwards are loopback-only by default**, like OpenSSH's `GatewayPorts=no`. Direct forwards are written to the audit log with their destination.
 
@@ -142,9 +142,11 @@ The daemon authenticates to the core with DPoP, so its session token is bound to
 
 - **The idle timeout ends sessions with a terminal only.** It counts what is typed into a shell. A remote command, `ssh -T`, sftp and a forward without a shell have no typing to count and stay open as long as the connection does.
 - **Audit events go to the daemon's log** as `audit` lines with a `type`: logins, sessions, commands, subsystems, forwards and idle timeouts. Under systemd that is journald, under OpenRC syslog with the tag `nokkud`. Alpine's default syslogd keeps about 200 KB, raise that in `/etc/conf.d/syslog`.
-- **Every connection is reported to the core's audit log**, once when it opens and once when it is gone: who, as which account, from where, with which certificate. Commands, forwards and refused logins stay in the daemon's log only.
+- **Every connection is reported to the core's audit log**, once when it opens and once when it is gone: who, as which account, from where, with which certificate. So are shells, commands, file transfers, forwards and sessions that were not recorded. For a shell the log only says that it was opened, what happened in it is only in a recording.
+- **The text of a command stays on the server** unless the workspace turns it on. The daemon's own log always has it. Text over 1 KB is cut and ends in `...`.
+- **A refused login is reported only for a certificate your CA signed.** The client has not proven it owns it at that point, so the report says "certificate presented". Everything else that is refused stays in the daemon's log.
 - **The report is the daemon's word.** Root on a server can make its daemon report anything, or nothing. So the core's audit log names the daemon as the one who said it and the person as who it is about, and keeps its own time next to the daemon's. A certificate the core signed is in the log either way, as something the core saw itself.
-- **Reports wait for the core.** While the core is away the daemon keeps up to 10,000 events in `connections.jsonl` and sends them when it is back. Past that it drops new ones and tells the core how many, which the audit log shows. A machine that loses power can lose the last few events, the file is not synced on every login.
+- **Reports wait for the core.** While the core is away the daemon keeps up to 10,000 events in `connections.jsonl` and sends them when it is back. Commands and the like may fill half of that and refused logins a quarter, so neither can push out who connected. What does not fit is dropped, and the core's audit log shows how many. A machine that loses power can lose the last few events, the file is not synced on every login.
 - **Sessions with a terminal are recorded**, when recording is on for the daemon. Input is recorded only while the terminal echoes, so password prompts are left out.
 - **Sessions without a terminal**, like `ssh host command`, are logged as `command` events, and their output is recorded.
 - **SFTP**, and so modern `scp`, is logged as a `subsystem` event. File contents are not recorded.

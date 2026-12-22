@@ -12,15 +12,19 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	connectrpc "connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connecthttp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/urfave/cli/v3"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	nokkuv1 "github.com/nokku-sh/nokku/gen/nokku/v1"
 	"github.com/nokku-sh/nokku/gen/nokku/v1/nokkuv1connect"
+
+	"github.com/nokku-sh/nokku/internal/nktoken"
 
 	"github.com/nokku-sh/nokku/cli/internal/client"
 	"github.com/nokku-sh/nokku/cli/internal/manual"
@@ -31,6 +35,11 @@ type reportCounter struct {
 	nokkuv1connect.UnimplementedTargetServiceHandler
 
 	reports atomic.Int32
+}
+
+type staleCore struct {
+	nokkuv1connect.UnimplementedTargetServiceHandler
+	nokkuv1connect.UnimplementedCertificateServiceHandler
 }
 
 func (s *reportCounter) SyncTargetUsers(
@@ -340,6 +349,98 @@ func TestSyncStaleTakesNoServer(t *testing.T) {
 		err := Root().Run(t.Context(), append([]string{"nk", "sync", "--stale"}, args...))
 		assert.ErrorContains(t, err, "--stale picks the servers itself", "args %v", args)
 	}
+}
+
+func (staleCore) ListTargets(context.Context, *nokkuv1.ListTargetsRequest) (*nokkuv1.ListTargetsResponse, error) {
+	synced := timestamppb.New(time.Now().Add(-time.Hour))
+	return &nokkuv1.ListTargetsResponse{Total: new(int32(2)), Targets: []*nokkuv1.Target{
+		{
+			Id:           new("01990000-0000-7000-8000-000000000001"),
+			Name:         new("web"),
+			Endpoints:    []string{"192.0.2.1"},
+			ManualSyncAt: synced,
+		},
+		{
+			Id:           new("01990000-0000-7000-8000-000000000002"),
+			Name:         new("db"),
+			Endpoints:    []string{"192.0.2.2:2222"},
+			ManualSyncAt: synced,
+		},
+	}}, nil
+}
+
+func (staleCore) GetSubjectAccess(
+	context.Context,
+	*nokkuv1.GetSubjectAccessRequest,
+) (*nokkuv1.GetSubjectAccessResponse, error) {
+	return &nokkuv1.GetSubjectAccessResponse{}, nil
+}
+
+func (staleCore) GetCertificateAuthority(
+	context.Context,
+	*nokkuv1.GetCertificateAuthorityRequest,
+) (*nokkuv1.GetCertificateAuthorityResponse, error) {
+	return &nokkuv1.GetCertificateAuthorityResponse{CertificateAuthority: &nokkuv1.CertificateAuthority{
+		UserPublicKey: new("ssh-ed25519 AAAA ca"), RotatedAt: timestamppb.Now(),
+	}}, nil
+}
+
+// An editor picks the addresses. The operator's root login must not follow them unseen.
+func TestSyncStaleContactsNobodyUnasked(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the stand-in for ssh is a shell script")
+	}
+	setHome(t)
+	bin := t.TempDir()
+	dialed := filepath.Join(bin, "dialed")
+	require.NoError(t, os.WriteFile(filepath.Join(bin, "ssh"),
+		[]byte("#!/bin/sh\necho \"$@\" >>'"+dialed+"'\nexit 255\n"), 0o755))
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	mux := http.NewServeMux()
+	srv := connectrpc.NewServer()
+	nokkuv1connect.RegisterTargetServiceHandler(srv, staleCore{})
+	nokkuv1connect.RegisterCertificateServiceHandler(srv, staleCore{})
+	connecthttp.Mount(mux, srv)
+	server := httptest.NewUnstartedServer(mux)
+	server.Config.Protocols = new(http.Protocols)
+	server.Config.Protocols.SetUnencryptedHTTP2(true)
+	server.Start()
+	t.Cleanup(server.Close)
+	t.Setenv("NK_TOKEN", nktoken.New(nktoken.KindServiceAccount))
+	t.Setenv("NK_API_URL", server.URL)
+
+	// The tests' stdin is no terminal, like in CI.
+	err := Root().Run(t.Context(), []string{"nk", "sync", "--stale"})
+	require.ErrorContains(t, err, "pass --yes")
+	assert.NoFileExists(t, dialed, "a server was contacted before anyone agreed")
+
+	err = Root().Run(t.Context(), []string{"nk", "sync", "--stale", "--yes"})
+	require.ErrorContains(t, err, "2 of 2 servers still miss the new key")
+	assert.FileExists(t, dialed)
+
+	require.ErrorContains(t, Root().Run(t.Context(), []string{"nk", "sync", "web", "--yes"}), "--yes only goes with")
+}
+
+func TestStaleListSaysWhereAndWho(t *testing.T) {
+	t.Parallel()
+	var out strings.Builder
+	printStale(&out, []state.Target{
+		{Name: "web", Endpoints: []string{"192.0.2.1"}, CreatedByName: "alice@example.com"},
+		{Name: "db", Endpoints: []string{"192.0.2.2:2222"}},
+	})
+	assert.Regexp(t, `web +192\.0\.2\.1 +added by alice@example\.com`, out.String())
+	assert.Regexp(t, `db +192\.0\.2\.2:2222 +added by someone who is gone`, out.String())
+}
+
+func TestConfirmStaleTakesOnlyAYes(t *testing.T) {
+	t.Parallel()
+	for _, no := range []string{"", "\n", "n\n", "sure\n"} {
+		require.Error(t, confirmStale(strings.NewReader(no), true), "answer %q", no)
+	}
+	require.NoError(t, confirmStale(strings.NewReader("y\n"), true))
+	require.NoError(t, confirmStale(strings.NewReader("Yes\n"), true))
+	require.Error(t, confirmStale(strings.NewReader("y\n"), false), "a pipe is nobody who read the list")
 }
 
 // A stock cloud image lets nobody in as root. Its user reaches root through sudo, never at a prompt.

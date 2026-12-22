@@ -222,7 +222,7 @@ func TestTerminalSignInMailsOnlyNewKeys(t *testing.T) {
 	wantMail(true, "another key is mailed")
 
 	// Signing the account out everywhere forgets its terminals too.
-	_, err = e.svc.RevokeUser(anon(t.Context(), o.ws), u.ID)
+	err = e.svc.RevokeUser(anon(t.Context(), o.ws), e.conn.Tenant(), u.ID)
 	require.NoError(t, err)
 	terminalSignIn(t, e, o.ws, u, laptop)
 	wantMail(true, "a forgotten key is mailed again")
@@ -381,7 +381,7 @@ func TestRevokeDropsAnApprovedDeviceGrant(t *testing.T) {
 	e.svc.Device.Verify(approved, r.WithContext(ctx))
 	require.Equal(t, http.StatusOK, approved.Code, approved.Body.String())
 
-	_, err = e.svc.RevokeUser(anon(t.Context(), o.ws), member.ID)
+	err = e.svc.RevokeUser(anon(t.Context(), o.ws), e.conn.Tenant(), member.ID)
 	require.NoError(t, err)
 
 	poll := pollDevice(t, e, o.ws, grant, key)

@@ -78,6 +78,7 @@ func MapTarget(t *nokkuv1.Target) Target {
 		HostPublicKey: t.GetHostPublicKey(),
 		ManualSyncAt:  timeOf(t.GetManualSyncAt()),
 		CreatedBy:     t.GetCreatedBy(),
+		CreatedByName: ui.PlainLine(t.GetCreatedByName()),
 	}
 }
 

@@ -12,7 +12,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/nokku-sh/nokku/core/internal/access"
-	"github.com/nokku-sh/nokku/core/internal/audit"
 	"github.com/nokku-sh/nokku/core/internal/db"
 )
 
@@ -87,22 +86,18 @@ func TestExpireDeletesNotifiesAndAudits(t *testing.T) {
 	soleGrant(t, c, f, new(time.Now().Add(-time.Second)))
 	w := watch(t, c, f.ws)
 
-	// The database is shared, other tests leave their ended grants in it.
-	var events []*audit.Event
-	write := func(_ context.Context, e *audit.Event) error {
-		if e.WorkspaceID == f.ws {
-			events = append(events, e)
-		}
-		return nil
-	}
-	require.NoError(t, access.Expire(t.Context(), c.Connection, write), "expire")
+	require.NoError(t, access.Expire(t.Context(), c.Connection), "expire")
 
 	require.Equal(t, 1, w.seen(t), "nobody was told, hosts keep the grant")
 	_, ok := grantEnd(t, c, f)
 	require.False(t, ok, "the ended grant is still there")
-	require.Len(t, events, 1, "want one GrantExpired event")
-	require.Equal(t, "GrantExpired", events[0].Action)
-	require.Equal(t, f.u, events[0].Details["subject_id"])
+	var action, kind, subject string
+	require.NoError(t, c.sysPool.QueryRow(t.Context(),
+		`SELECT action, actor_kind, details->>'subject_id' FROM audit.audit_logs WHERE workspace_id = $1`, f.ws,
+	).Scan(&action, &kind, &subject), "want one event")
+	require.Equal(t, "GrantExpired", action)
+	require.Equal(t, "system", kind)
+	require.Equal(t, f.u, subject)
 
 	// The team grant of the fixture is for good and stays.
 	var left int
@@ -110,6 +105,33 @@ func TestExpireDeletesNotifiesAndAudits(t *testing.T) {
 		`SELECT count(*) FROM grants WHERE account_id = $1`, f.account,
 	).Scan(&left))
 	require.Equal(t, 1, left, "want the team grant")
+}
+
+// The job waits for an approval that is about to commit, and must not delete what it extended.
+func TestExpireKeepsAGrantExtendedMeanwhile(t *testing.T) {
+	c := testConnection(t)
+	f := newStateFixture(t, c)
+	soleGrant(t, c, f, new(time.Now().Add(-time.Second)))
+	approval, err := c.sysPool.Begin(t.Context())
+	require.NoError(t, err)
+	defer func() { _ = approval.Rollback(context.WithoutCancel(t.Context())) }()
+	_, err = approval.Exec(t.Context(),
+		`UPDATE grants SET expires_at = NOW() + INTERVAL '1 hour' WHERE account_id = $1 AND subject_id = $2`,
+		f.account, f.u)
+	require.NoError(t, err)
+
+	expired := make(chan error, 1)
+	go func() { expired <- access.Expire(t.Context(), c.Connection) }()
+	require.Eventually(t, func() bool {
+		var waiting bool
+		err := c.sysPool.QueryRow(t.Context(), `SELECT EXISTS (SELECT 1 FROM pg_locks WHERE NOT granted)`).
+			Scan(&waiting)
+		return err == nil && waiting
+	}, 10*time.Second, 20*time.Millisecond, "the job never reached the grant")
+	require.NoError(t, approval.Commit(t.Context()))
+	require.NoError(t, <-expired)
+	_, ok := grantEnd(t, c, f)
+	require.True(t, ok, "the extended grant is gone")
 }
 
 // An approval never shortens a grant or ends one for good. An admin's grant

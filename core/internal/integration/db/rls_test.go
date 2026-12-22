@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/nokku-sh/nokku/core/internal/actor"
+	"github.com/nokku-sh/nokku/core/internal/audit"
 	"github.com/nokku-sh/nokku/core/internal/db"
 	"github.com/nokku-sh/nokku/core/internal/integration/testenv"
 )
@@ -450,8 +451,8 @@ func TestSystemRoleSeesEveryWorkspace(t *testing.T) {
 func TestAuditLogIsAppendOnly(t *testing.T) {
 	c := testConnection(t)
 	f := newStateFixture(t, c)
-	require.NoError(t, c.Tenant().InsertAuditLog(testenv.Pinned(t, f.ws), &db.InsertAuditLogParams{
-		WorkspaceID: f.ws, Action: "Test", Ok: true, Details: []byte("{}"),
+	require.NoError(t, audit.Insert(testenv.Pinned(t, f.ws), c.Tenant(), &audit.Event{
+		WorkspaceID: f.ws, Action: "Test", OK: true,
 	}), "insert")
 
 	const del = "DELETE FROM audit.audit_logs WHERE workspace_id = $1"
@@ -467,8 +468,8 @@ func TestAuditWritesStayInTheirWorkspace(t *testing.T) {
 	c := testConnection(t)
 	a, b := newStateFixture(t, c), newStateFixture(t, c)
 	write := func(ctx context.Context, q *db.Queries, ws string) error {
-		return q.InsertAuditLog(ctx, &db.InsertAuditLogParams{
-			WorkspaceID: ws, Action: "Test", ActorKind: "user", Details: []byte("{}"),
+		return audit.Insert(ctx, q, &audit.Event{
+			WorkspaceID: ws, Action: "Test", ActorKind: "user",
 		})
 	}
 
@@ -484,8 +485,8 @@ func TestAuditLogScopes(t *testing.T) {
 	c := testConnection(t)
 	a, b := newStateFixture(t, c), newStateFixture(t, c)
 	for _, row := range []struct{ ws, actor string }{{a.ws, a.u}, {b.ws, b.u}, {b.ws, b.owner}} {
-		require.NoError(t, c.Tenant().InsertAuditLog(testenv.Pinned(t, row.ws), &db.InsertAuditLogParams{
-			WorkspaceID: row.ws, ActorID: row.actor, Action: "Test", Ok: true, Details: []byte("{}"),
+		require.NoError(t, audit.Insert(testenv.Pinned(t, row.ws), c.Tenant(), &audit.Event{
+			WorkspaceID: row.ws, ActorID: row.actor, Action: "Test", OK: true,
 		}), "insert")
 	}
 

@@ -3,7 +3,9 @@
 package api_test
 
 import (
+	"maps"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -182,6 +184,41 @@ func TestSyncTargetUsers(t *testing.T) {
 		UserCaPublicKey: &caKey,
 	})
 	assert.Equal(t, connect.CodePermissionDenied, connect.CodeOf(err), "viewer may not sync, got %v", err)
+}
+
+// A service account can be called like someone's address, so its name says what it is.
+func TestTargetsNameWhoAddedThem(t *testing.T) {
+	cfg, srv := newTestAPI(t)
+	ws := testWorkspace.ID
+	alice := seedUser(t, cfg, ws, nokkuv1.WorkspaceRole_WORKSPACE_ROLE_EDITOR)
+	machine := uniq("bob@example.com")
+	want := map[string]string{}
+	inWorkspace(t, cfg, ws, func(q *db.Queries) error {
+		sa, err := q.CreateServiceAccount(t.Context(), &db.CreateServiceAccountParams{
+			Name: machine, Role: nokkuv1.WorkspaceRole_WORKSPACE_ROLE_EDITOR,
+		})
+		if err != nil {
+			return err
+		}
+		for by, name := range map[string]string{
+			alice.ID: alice.Email, sa: "service account " + machine, uuid.New().String(): "",
+		} {
+			target, err := q.CreateTarget(t.Context(), &db.CreateTargetParams{Name: uniq("web"), CreatedBy: &by})
+			if err != nil {
+				return err
+			}
+			want[target.ID] = name
+		}
+		return nil
+	})
+	res, err := webTargets(t, cfg, srv, alice, 0).ListTargets(t.Context(),
+		&nokkuv1.ListTargetsRequest{Ids: slices.Collect(maps.Keys(want))})
+	require.NoError(t, err)
+	got := map[string]string{}
+	for _, target := range res.GetTargets() {
+		got[target.GetId()] = target.GetCreatedByName()
+	}
+	assert.Equal(t, want, got)
 }
 
 // Everyone's ssh trusts the pinned host key, so a report replaces it only for whoever added the server.

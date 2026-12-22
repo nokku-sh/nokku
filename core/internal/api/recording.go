@@ -140,7 +140,10 @@ func (s *recordingService) DeleteRecording(
 	req *nokkuv1.DeleteRecordingRequest,
 ) (*nokkuv1.DeleteRecordingResponse, error) {
 	// The delete queue takes the object, unreadable without the row's key.
-	if _, err := s.cfg.Conn.Tenant().DeleteRecording(ctx, req.GetId()); err != nil {
+	if err := s.cfg.Audit.Tx(ctx, func(q *db.Queries) error {
+		_, err := q.DeleteRecording(ctx, req.GetId())
+		return err
+	}); err != nil {
 		return nil, err
 	}
 	return &nokkuv1.DeleteRecordingResponse{}, nil

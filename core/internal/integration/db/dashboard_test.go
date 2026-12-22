@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/nokku-sh/nokku/core/internal/audit"
 	"github.com/nokku-sh/nokku/core/internal/db"
 	"github.com/nokku-sh/nokku/core/internal/integration/testenv"
 )
@@ -119,13 +120,12 @@ func TestAuditActivityByHour(t *testing.T) {
 	c := testConnection(t)
 	f := newStateFixture(t, c)
 	for _, ok := range []bool{true, true, false} {
-		require.NoError(t, c.Tenant().InsertAuditLog(testenv.Pinned(t, f.ws), &db.InsertAuditLogParams{
+		require.NoError(t, audit.Insert(testenv.Pinned(t, f.ws), c.Tenant(), &audit.Event{
 			WorkspaceID: f.ws,
 			ActorID:     f.owner,
 			ActorKind:   "user",
 			Action:      "UpdateTarget",
-			Ok:          ok,
-			Details:     []byte(`{}`),
+			OK:          ok,
 		}), "insert audit log")
 	}
 

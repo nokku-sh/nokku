@@ -53,18 +53,22 @@ func (s *ssoService) PutSSOProvider(
 			)
 		}
 	}
-	stored, err := s.cfg.IAM.PutSSOProvider(ctx, iam.SSOProvider{
-		ProviderID: req.GetId(),
-		Name:       req.GetName(),
-		Enabled:    req.GetEnabled(),
-		OIDC: iam.OIDCProvider{
-			IssuerURL:            req.GetIssuerUrl(),
-			ClientID:             req.GetClientId(),
-			ClientSecret:         req.GetClientSecret(),
-			Scopes:               req.GetScopes(),
-			JITProvisioning:      req.GetJitProvisioning(),
-			TrustUnverifiedEmail: req.GetTrustUnverifiedEmail(),
-		},
+	var stored *iam.SSOProvider
+	err = s.cfg.Audit.Tx(ctx, func(q *db.Queries) (err error) {
+		stored, err = s.cfg.IAM.PutSSOProvider(ctx, q, iam.SSOProvider{
+			ProviderID: req.GetId(),
+			Name:       req.GetName(),
+			Enabled:    req.GetEnabled(),
+			OIDC: iam.OIDCProvider{
+				IssuerURL:            req.GetIssuerUrl(),
+				ClientID:             req.GetClientId(),
+				ClientSecret:         req.GetClientSecret(),
+				Scopes:               req.GetScopes(),
+				JITProvisioning:      req.GetJitProvisioning(),
+				TrustUnverifiedEmail: req.GetTrustUnverifiedEmail(),
+			},
+		})
+		return err
 	})
 	if errors.Is(err, iam.ErrSecretRequired) {
 		return nil, connect.NewError(
@@ -82,7 +86,9 @@ func (s *ssoService) DeleteSSOProvider(
 	ctx context.Context,
 	req *nokkuv1.DeleteSSOProviderRequest,
 ) (*nokkuv1.DeleteSSOProviderResponse, error) {
-	err := s.cfg.IAM.DeleteSSOProvider(ctx, req.GetId())
+	err := s.cfg.Audit.Tx(ctx, func(q *db.Queries) error {
+		return s.cfg.IAM.DeleteSSOProvider(ctx, q, req.GetId())
+	})
 	if errors.Is(err, iam.ErrNotFound) {
 		return nil, errNotFound
 	}

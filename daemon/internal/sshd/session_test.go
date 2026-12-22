@@ -138,6 +138,8 @@ func TestServerEnvWhitelist(t *testing.T) {
 
 	_ = sess.Setenv("LANG", "de_DE.UTF-8")
 	_ = sess.Setenv("LC_MESSAGES", "fr_FR.UTF-8")
+	must.NoError(sess.Setenv("LC_FITS", strings.Repeat("x", maxClientEnvSize-len("LC_FITS"))))
+	must.Error(sess.Setenv("LC_LONG", strings.Repeat("x", maxClientEnvSize)), "a client can fill the daemon's memory")
 	_ = sess.Setenv("BASH_ENV", "boom")
 	_ = sess.Setenv("LD_PRELOAD", "/tmp/lib.so")
 	_ = sess.Setenv("SSH_AUTH_SOCK", "/tmp/evil.sock")

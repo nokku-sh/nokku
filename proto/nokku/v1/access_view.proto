@@ -152,6 +152,8 @@ message ExportAccessReportRequest {
     defined_only: true
     not_in: [0]
   }];
+  // Narrows the report. A team as the subject takes the access its members have through it.
+  AccessGraphFilter filter = 2;
 }
 message ExportAccessReportResponse {
   bytes data = 1;

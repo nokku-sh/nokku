@@ -13,7 +13,6 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
-	"uuid"
 
 	"golang.org/x/crypto/ssh"
 
@@ -71,6 +70,8 @@ type policy struct {
 	GatewayPorts bool
 	// IdleTimeout ends an interactive session without input. Zero never does.
 	IdleTimeout time.Duration
+	// CommandText sends what a command said to the core, not only that one ran.
+	CommandText bool
 	// KillOnRevoke ends what a revoked principal left running. Needs a host with cgroups.
 	KillOnRevoke bool
 }
@@ -79,7 +80,7 @@ type Server struct {
 	// log gets the audit events. Tests point it at a buffer.
 	log     *slog.Logger
 	uploads *recording.Uploads
-	// reports takes the open and the close of every connection for the core's audit log. Nil reports nothing.
+	// reports takes what connections do for the core's audit log. Nil reports nothing.
 	reports *report.Spool
 	// groups keeps every process of a principal in one cgroup. Nil on a host that has none to offer.
 	groups *cgroup.Tree
@@ -307,14 +308,13 @@ func (s *Server) handleConn(ctx context.Context, nc net.Conn, relayed bool) {
 	}()
 	slog.Info("connection established",
 		"user", conn.User(), "remote", conn.RemoteAddr(), "client", clientVersion(conn))
+	st := newConnState(conn, s.maxChannels, relayed)
+	s.report(st, nokkuv1.ConnectionEventKind_CONNECTION_EVENT_KIND_OPEN, "")
 	// Deferred first, so the close is reported once every session of the connection ended.
-	id := uuid.NewV7().String()
-	s.report(conn, id, relayed, false)
-	defer s.report(conn, id, relayed, true)
+	defer s.report(st, nokkuv1.ConnectionEventKind_CONNECTION_EVENT_KIND_CLOSE, "")
 	// A sync that ran during the handshake could not see this connection yet.
 	s.closeRevoked()
 
-	st := newConnState(conn, s.maxChannels)
 	defer st.close()
 	done := make(chan struct{})
 	defer close(done)
@@ -347,19 +347,20 @@ func (s *Server) handleConn(ctx context.Context, nc net.Conn, relayed bool) {
 	}
 }
 
-func (s *Server) report(conn *ssh.ServerConn, id string, relayed, closed bool) {
+func (s *Server) report(st *connState, kind nokkuv1.ConnectionEventKind, detail string) {
 	if s.reports == nil {
 		return
 	}
 	s.reports.Add(report.Event{
-		ConnectionID: id,
-		Closed:       closed,
+		ConnectionID: st.id,
+		Kind:         kind,
 		Time:         time.Now(),
-		Principal:    conn.Permissions.Extensions["nokku-principal"],
-		KeyID:        conn.Permissions.Extensions["nokku-cert-key-id"],
-		Remote:       conn.RemoteAddr().String(),
-		Client:       clientVersion(conn),
-		Relayed:      relayed,
+		Principal:    st.principal,
+		KeyID:        st.conn.Permissions.Extensions["nokku-cert-key-id"],
+		Remote:       st.conn.RemoteAddr().String(),
+		Client:       clientVersion(st.conn),
+		Relayed:      st.relayed,
+		Detail:       detail,
 	})
 }
 
@@ -383,10 +384,10 @@ func (s *Server) handshake(
 	s.mu.RUnlock()
 	// Per connection, so the slot a login takes is given back with this connection and no other.
 	cfg.VerifiedPublicKeyCallback = func(
-		meta ssh.ConnMetadata, _ ssh.PublicKey, perms *ssh.Permissions, _ string,
+		meta ssh.ConnMetadata, key ssh.PublicKey, perms *ssh.Permissions, _ string,
 	) (*ssh.Permissions, error) {
 		var loginErr error
-		leave, loginErr = s.login(meta, perms)
+		leave, loginErr = s.login(meta, key, perms)
 		return perms, loginErr
 	}
 	conn, chans, reqs, err = ssh.NewServerConn(nc, &cfg)

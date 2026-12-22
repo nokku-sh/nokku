@@ -244,7 +244,7 @@ func TestPlanGateReadsOnlyMaskedFields(t *testing.T) {
 func seedProvider(t *testing.T, cfg *app.Config) {
 	t.Helper()
 	id := uniq("provider")
-	_, err := cfg.IAM.PutSSOProvider(wsCtx(t), iam.SSOProvider{
+	_, err := cfg.IAM.PutSSOProvider(wsCtx(t), cfg.Conn.Tenant(), iam.SSOProvider{
 		ProviderID: id, Name: "Seeded", Enabled: true,
 		OIDC: iam.OIDCProvider{IssuerURL: "https://idp.test", ClientID: "nokku", ClientSecret: "s3cret"},
 	})
@@ -253,7 +253,7 @@ func seedProvider(t *testing.T, cfg *app.Config) {
 	// The workspace is shared, the login page of later tests must not offer it.
 	t.Cleanup(func() {
 		ctx := actor.WithWorkspace(context.WithoutCancel(t.Context()), testWorkspace)
-		require.NoError(t, cfg.IAM.DeleteSSOProvider(ctx, id))
+		require.NoError(t, cfg.IAM.DeleteSSOProvider(ctx, cfg.Conn.Tenant(), id))
 	})
 }
 

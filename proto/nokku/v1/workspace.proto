@@ -73,6 +73,7 @@ message WorkspaceSettings {
     gte: {}
     lte: {seconds: 86400}
   }];
+  bool audit_command_text = 4;
 }
 
 message GetWorkspaceRequest {}
@@ -132,10 +133,12 @@ message UpdateDaemonDefaultsRequest {
         "default_daemon_config.allow_forwarding",
         "default_daemon_config.allow_agent_forwarding",
         "default_daemon_config.gateway_ports",
-        "session_idle_timeout"
+        "session_idle_timeout",
+        "audit_command_text"
       ]
     }
   ];
+  bool audit_command_text = 4;
 }
 message UpdateDaemonDefaultsResponse {
   Workspace workspace = 1;

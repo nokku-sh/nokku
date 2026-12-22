@@ -142,7 +142,7 @@ func (s *targetService) insertTarget(
 	name string,
 ) (*nokkuv1.CreateTargetResponse, error) {
 	var result *db.Target
-	if err := s.cfg.Conn.TenantTx(ctx, func(q *db.Queries) (err error) {
+	if err := s.cfg.Audit.Tx(ctx, func(q *db.Queries) (err error) {
 		result, err = q.CreateTarget(ctx, &db.CreateTargetParams{
 			Name:          name,
 			Description:   req.GetDescription(),
@@ -154,6 +154,9 @@ func (s *targetService) insertTarget(
 		if err != nil {
 			return err
 		}
+		// A generated name is only known now.
+		audit.SetTarget(ctx, result.ID)
+		audit.Set(ctx, "name", result.Name)
 
 		if err = q.InsertTargetAccounts(ctx, &db.InsertTargetAccountsParams{
 			TargetID:    result.ID,
@@ -169,9 +172,6 @@ func (s *targetService) insertTarget(
 	}); err != nil {
 		return nil, err
 	}
-	// A generated name is only known now.
-	audit.SetTarget(ctx, result.ID)
-	audit.Set(ctx, "name", result.Name)
 	return &nokkuv1.CreateTargetResponse{
 		Target: result.ToProto(),
 	}, nil
@@ -292,7 +292,7 @@ func (s *targetService) DeleteTarget(
 	ctx context.Context,
 	req *nokkuv1.DeleteTargetRequest,
 ) (*nokkuv1.DeleteTargetResponse, error) {
-	if err := s.cfg.Conn.TenantTx(ctx, func(q *db.Queries) error {
+	if err := s.cfg.Audit.Tx(ctx, func(q *db.Queries) error {
 		target, err := q.GetTarget(ctx, req.GetId())
 		if err != nil {
 			return err
@@ -367,6 +367,7 @@ func (s *targetService) ListTargets(
 		for _, r := range rows {
 			target := r.Target.ToProto()
 			target.Accounts = accounts[r.Target.ID]
+			target.CreatedByName = &r.CreatedByName
 			targets = append(targets, target)
 		}
 		return withDaemons(ctx, q, s.cfg.Pool, targets)
@@ -394,7 +395,7 @@ func (s *targetService) SyncTargetUsers(
 		return nil, err
 	}
 
-	if err := s.cfg.Conn.TenantTx(ctx, func(q *db.Queries) error {
+	if err := s.cfg.Audit.Tx(ctx, func(q *db.Queries) error {
 		// Locked, or two reports that both saw no pin would both pin.
 		target, err := q.LockTarget(ctx, req.GetTargetId())
 		if err != nil {
@@ -449,7 +450,7 @@ func (s *targetService) ForgetHostKey(
 	ctx context.Context,
 	req *nokkuv1.ForgetHostKeyRequest,
 ) (*nokkuv1.ForgetHostKeyResponse, error) {
-	if err := s.cfg.Conn.TenantTx(ctx, func(q *db.Queries) error {
+	if err := s.cfg.Audit.Tx(ctx, func(q *db.Queries) error {
 		target, err := q.GetTarget(ctx, req.GetTargetId())
 		if err != nil {
 			return err

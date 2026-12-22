@@ -61,11 +61,16 @@ func (s *certificateService) UpdateCertificateAuthority(
 		params.SourceAddress = &list
 	}
 
-	result, err := s.cfg.Conn.Tenant().UpdateCA(ctx, params)
-	if err != nil {
+	var result *db.SSHCA
+	if err := s.cfg.Audit.Tx(ctx, func(q *db.Queries) (err error) {
+		if result, err = q.UpdateCA(ctx, params); err != nil {
+			return err
+		}
+		audit.SetTarget(ctx, result.WorkspaceID)
+		return nil
+	}); err != nil {
 		return nil, err
 	}
-	audit.SetTarget(ctx, result.WorkspaceID)
 
 	return &nokkuv1.UpdateCertificateAuthorityResponse{
 		CertificateAuthority: result.ToProto(),
@@ -77,16 +82,18 @@ func (s *certificateService) RolloverCertificateAuthority(
 	_ *nokkuv1.RolloverCertificateAuthorityRequest,
 ) (*nokkuv1.RolloverCertificateAuthorityResponse, error) {
 	var result *db.SSHCA
-	if err := s.cfg.Conn.TenantTx(ctx, func(q *db.Queries) (err error) {
+	if err := s.cfg.Audit.Tx(ctx, func(q *db.Queries) (err error) {
 		if _, err := q.GetWorkspaceCAForUpdate(ctx); err != nil {
 			return err
 		}
-		result, err = ssh.Rollover(ctx, q, s.cfg.Keyset)
-		return err
+		if result, err = ssh.Rollover(ctx, q, s.cfg.Keyset); err != nil {
+			return err
+		}
+		audit.SetTarget(ctx, result.WorkspaceID)
+		return nil
 	}); err != nil {
 		return nil, err
 	}
-	audit.SetTarget(ctx, result.WorkspaceID)
 
 	return &nokkuv1.RolloverCertificateAuthorityResponse{
 		CertificateAuthority: result.ToProto(),

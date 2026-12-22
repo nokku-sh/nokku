@@ -227,7 +227,7 @@ func TestBootstrapKeepsWhatTheAdminSet(t *testing.T) {
 	assert.True(t, seeded.Enabled && seeded.OIDC.JITProvisioning, "a fresh provider starts on")
 
 	seeded.Enabled, seeded.OIDC.JITProvisioning = false, false
-	_, err = e.svc.PutSSOProvider(ctx, *seeded)
+	_, err = e.svc.PutSSOProvider(ctx, e.conn.Tenant(), *seeded)
 	require.NoError(t, err)
 	dev := e.user(t, ws, "dev@"+testDomain(), nokkuv1.WorkspaceRole_WORKSPACE_ROLE_MEMBER)
 	e.linkIdentity(t, ws, dev.ID, "microsoft", "sub")
@@ -259,23 +259,23 @@ func TestNewIssuerUnlinksIdentities(t *testing.T) {
 		ProviderID: "corp", Name: "Corp", Enabled: true,
 		OIDC: iam.OIDCProvider{IssuerURL: "https://old.example", ClientID: "nokku", ClientSecret: "s3cret"},
 	}
-	_, err := e.svc.PutSSOProvider(ctx, p)
+	_, err := e.svc.PutSSOProvider(ctx, e.conn.Tenant(), p)
 	require.NoError(t, err)
 	member := e.user(t, o.ws, "dev@"+testDomain(), nokkuv1.WorkspaceRole_WORKSPACE_ROLE_MEMBER)
 	e.linkIdentity(t, o.ws, member.ID, "corp", "sub")
 
 	p.Name, p.OIDC.ClientSecret = "Corp SSO", ""
-	_, err = e.svc.PutSSOProvider(ctx, p)
+	_, err = e.svc.PutSSOProvider(ctx, e.conn.Tenant(), p)
 	require.NoError(t, err)
 	require.NotNil(t, e.oidcCredential(t, o.ws, "corp", "sub"), "an edit of the same issuer unlinked")
 
 	p.OIDC.IssuerURL = "https://new.example"
-	_, err = e.svc.PutSSOProvider(ctx, p)
+	_, err = e.svc.PutSSOProvider(ctx, e.conn.Tenant(), p)
 	require.ErrorIs(t, err, iam.ErrSecretRequired)
 	require.NotNil(t, e.oidcCredential(t, o.ws, "corp", "sub"), "a refused change unlinked")
 
 	p.OIDC.ClientSecret = "n3w"
-	_, err = e.svc.PutSSOProvider(ctx, p)
+	_, err = e.svc.PutSSOProvider(ctx, e.conn.Tenant(), p)
 	require.NoError(t, err)
 	assert.Nil(t, e.oidcCredential(t, o.ws, "corp", "sub"), "an identity of the old issuer survived")
 }

@@ -25,6 +25,77 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+type ConnectionEventKind int32
+
+const (
+	ConnectionEventKind_CONNECTION_EVENT_KIND_UNSPECIFIED    ConnectionEventKind = 0
+	ConnectionEventKind_CONNECTION_EVENT_KIND_OPEN           ConnectionEventKind = 1
+	ConnectionEventKind_CONNECTION_EVENT_KIND_CLOSE          ConnectionEventKind = 2
+	ConnectionEventKind_CONNECTION_EVENT_KIND_COMMAND        ConnectionEventKind = 3
+	ConnectionEventKind_CONNECTION_EVENT_KIND_FILE_TRANSFER  ConnectionEventKind = 4
+	ConnectionEventKind_CONNECTION_EVENT_KIND_FORWARD        ConnectionEventKind = 5
+	ConnectionEventKind_CONNECTION_EVENT_KIND_REMOTE_FORWARD ConnectionEventKind = 6
+	// The certificate was presented and its signature is right. The client did not have to prove it owns it.
+	ConnectionEventKind_CONNECTION_EVENT_KIND_REFUSED      ConnectionEventKind = 7
+	ConnectionEventKind_CONNECTION_EVENT_KIND_NOT_RECORDED ConnectionEventKind = 8
+	ConnectionEventKind_CONNECTION_EVENT_KIND_SHELL        ConnectionEventKind = 9
+)
+
+// Enum value maps for ConnectionEventKind.
+var (
+	ConnectionEventKind_name = map[int32]string{
+		0: "CONNECTION_EVENT_KIND_UNSPECIFIED",
+		1: "CONNECTION_EVENT_KIND_OPEN",
+		2: "CONNECTION_EVENT_KIND_CLOSE",
+		3: "CONNECTION_EVENT_KIND_COMMAND",
+		4: "CONNECTION_EVENT_KIND_FILE_TRANSFER",
+		5: "CONNECTION_EVENT_KIND_FORWARD",
+		6: "CONNECTION_EVENT_KIND_REMOTE_FORWARD",
+		7: "CONNECTION_EVENT_KIND_REFUSED",
+		8: "CONNECTION_EVENT_KIND_NOT_RECORDED",
+		9: "CONNECTION_EVENT_KIND_SHELL",
+	}
+	ConnectionEventKind_value = map[string]int32{
+		"CONNECTION_EVENT_KIND_UNSPECIFIED":    0,
+		"CONNECTION_EVENT_KIND_OPEN":           1,
+		"CONNECTION_EVENT_KIND_CLOSE":          2,
+		"CONNECTION_EVENT_KIND_COMMAND":        3,
+		"CONNECTION_EVENT_KIND_FILE_TRANSFER":  4,
+		"CONNECTION_EVENT_KIND_FORWARD":        5,
+		"CONNECTION_EVENT_KIND_REMOTE_FORWARD": 6,
+		"CONNECTION_EVENT_KIND_REFUSED":        7,
+		"CONNECTION_EVENT_KIND_NOT_RECORDED":   8,
+		"CONNECTION_EVENT_KIND_SHELL":          9,
+	}
+)
+
+func (x ConnectionEventKind) Enum() *ConnectionEventKind {
+	p := new(ConnectionEventKind)
+	*p = x
+	return p
+}
+
+func (x ConnectionEventKind) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ConnectionEventKind) Descriptor() protoreflect.EnumDescriptor {
+	return file_nokku_v1_daemon_proto_enumTypes[0].Descriptor()
+}
+
+func (ConnectionEventKind) Type() protoreflect.EnumType {
+	return &file_nokku_v1_daemon_proto_enumTypes[0]
+}
+
+func (x ConnectionEventKind) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ConnectionEventKind.Descriptor instead.
+func (ConnectionEventKind) EnumDescriptor() ([]byte, []int) {
+	return file_nokku_v1_daemon_proto_rawDescGZIP(), []int{0}
+}
+
 type Daemon struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            *string                `protobuf:"bytes,1,opt,name=id" json:"id,omitempty"`
@@ -1042,7 +1113,9 @@ type SyncDaemonResponse struct {
 	HostCaPublicKey *string                `protobuf:"bytes,5,opt,name=host_ca_public_key,json=hostCaPublicKey" json:"host_ca_public_key,omitempty"`
 	IdleTimeout     *durationpb.Duration   `protobuf:"bytes,6,opt,name=idle_timeout,json=idleTimeout" json:"idle_timeout,omitempty"`
 	// The daemon hands it back in every heartbeat and never computes it.
-	StateHash     []byte `protobuf:"bytes,7,opt,name=state_hash,json=stateHash" json:"state_hash,omitempty"`
+	StateHash []byte `protobuf:"bytes,7,opt,name=state_hash,json=stateHash" json:"state_hash,omitempty"`
+	// Report what a command said, not only that one ran.
+	CommandText   *bool `protobuf:"varint,8,opt,name=command_text,json=commandText" json:"command_text,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1124,6 +1197,13 @@ func (x *SyncDaemonResponse) GetStateHash() []byte {
 		return x.StateHash
 	}
 	return nil
+}
+
+func (x *SyncDaemonResponse) GetCommandText() bool {
+	if x != nil && x.CommandText != nil {
+		return *x.CommandText
+	}
+	return false
 }
 
 type SignHostCertificateRequest struct {
@@ -1467,6 +1547,7 @@ func (*ConnectResponse_RelayOpen) isConnectResponse_Msg() {}
 func (*ConnectResponse_ConnectionReportAck) isConnectResponse_Msg() {}
 
 // A report may arrive twice, the core stores each event once.
+// No rules here. A refused message would end the stream that carries revokes, so the core drops what is malformed.
 type ConnectionReport struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Events        []*ConnectionEvent     `protobuf:"bytes,1,rep,name=events" json:"events,omitempty"`
@@ -1522,13 +1603,17 @@ func (x *ConnectionReport) GetDroppedCount() uint32 {
 type ConnectionEvent struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	ConnectionId  *string                `protobuf:"bytes,1,opt,name=connection_id,json=connectionId" json:"connection_id,omitempty"`
-	Closed        *bool                  `protobuf:"varint,2,opt,name=closed" json:"closed,omitempty"`
+	Kind          *ConnectionEventKind   `protobuf:"varint,2,opt,name=kind,enum=nokku.v1.ConnectionEventKind" json:"kind,omitempty"`
 	Principal     *string                `protobuf:"bytes,3,opt,name=principal" json:"principal,omitempty"`
 	KeyId         *string                `protobuf:"bytes,4,opt,name=key_id,json=keyId" json:"key_id,omitempty"`
 	RemoteAddr    *string                `protobuf:"bytes,5,opt,name=remote_addr,json=remoteAddr" json:"remote_addr,omitempty"`
 	ClientVersion *string                `protobuf:"bytes,6,opt,name=client_version,json=clientVersion" json:"client_version,omitempty"`
 	Relayed       *bool                  `protobuf:"varint,7,opt,name=relayed" json:"relayed,omitempty"`
 	Time          *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=time" json:"time,omitempty"`
+	// One per event, a connection has many.
+	Id *string `protobuf:"bytes,9,opt,name=id" json:"id,omitempty"`
+	// The command if the workspace wants it, the address of a forward, or the reason.
+	Detail        *string `protobuf:"bytes,10,opt,name=detail" json:"detail,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1570,11 +1655,11 @@ func (x *ConnectionEvent) GetConnectionId() string {
 	return ""
 }
 
-func (x *ConnectionEvent) GetClosed() bool {
-	if x != nil && x.Closed != nil {
-		return *x.Closed
+func (x *ConnectionEvent) GetKind() ConnectionEventKind {
+	if x != nil && x.Kind != nil {
+		return *x.Kind
 	}
-	return false
+	return ConnectionEventKind_CONNECTION_EVENT_KIND_UNSPECIFIED
 }
 
 func (x *ConnectionEvent) GetPrincipal() string {
@@ -1617,6 +1702,20 @@ func (x *ConnectionEvent) GetTime() *timestamppb.Timestamp {
 		return x.Time
 	}
 	return nil
+}
+
+func (x *ConnectionEvent) GetId() string {
+	if x != nil && x.Id != nil {
+		return *x.Id
+	}
+	return ""
+}
+
+func (x *ConnectionEvent) GetDetail() string {
+	if x != nil && x.Detail != nil {
+		return *x.Detail
+	}
+	return ""
 }
 
 type ConnectionReportAck struct {
@@ -2500,7 +2599,7 @@ const file_nokku_v1_daemon_proto_rawDesc = "" +
 	"\bmetadata\x18\x03 \x03(\v2).nokku.v1.SyncDaemonRequest.MetadataEntryB\x15\xbaH\x12\x9a\x01\x0f\x10\x10\"\x04r\x02\x18@*\x05r\x03\x18\x80\x02R\bmetadata\x1a;\n" +
 	"\rMetadataEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xd2\x02\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xf5\x02\n" +
 	"\x12SyncDaemonResponse\x12\x18\n" +
 	"\aremoved\x18\x01 \x01(\bR\aremoved\x12.\n" +
 	"\x06config\x18\x02 \x01(\v2\x16.nokku.v1.DaemonConfigR\x06config\x12;\n" +
@@ -2511,7 +2610,8 @@ const file_nokku_v1_daemon_proto_rawDesc = "" +
 	"\x12host_ca_public_key\x18\x05 \x01(\tR\x0fhostCaPublicKey\x12<\n" +
 	"\fidle_timeout\x18\x06 \x01(\v2\x19.google.protobuf.DurationR\vidleTimeout\x12\x1d\n" +
 	"\n" +
-	"state_hash\x18\a \x01(\fR\tstateHash\"G\n" +
+	"state_hash\x18\a \x01(\fR\tstateHash\x12!\n" +
+	"\fcommand_text\x18\b \x01(\bR\vcommandText\"G\n" +
 	"\x1aSignHostCertificateRequest\x12)\n" +
 	"\n" +
 	"public_key\x18\x01 \x01(\tB\n" +
@@ -2529,21 +2629,23 @@ const file_nokku_v1_daemon_proto_rawDesc = "" +
 	"\n" +
 	"relay_open\x18\x02 \x01(\v2\x13.nokku.v1.RelayOpenH\x00R\trelayOpen\x12S\n" +
 	"\x15connection_report_ack\x18\x03 \x01(\v2\x1d.nokku.v1.ConnectionReportAckH\x00R\x13connectionReportAckB\x05\n" +
-	"\x03msg\"v\n" +
-	"\x10ConnectionReport\x12=\n" +
-	"\x06events\x18\x01 \x03(\v2\x19.nokku.v1.ConnectionEventB\n" +
-	"\xbaH\a\x92\x01\x04\b\x01\x10dR\x06events\x12#\n" +
-	"\rdropped_count\x18\x02 \x01(\rR\fdroppedCount\"\x9f\x02\n" +
-	"\x0fConnectionEvent\x12-\n" +
-	"\rconnection_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\fconnectionId\x12\x16\n" +
-	"\x06closed\x18\x02 \x01(\bR\x06closed\x12\x1c\n" +
+	"\x03msg\"j\n" +
+	"\x10ConnectionReport\x121\n" +
+	"\x06events\x18\x01 \x03(\v2\x19.nokku.v1.ConnectionEventR\x06events\x12#\n" +
+	"\rdropped_count\x18\x02 \x01(\rR\fdroppedCount\"\xd8\x02\n" +
+	"\x0fConnectionEvent\x12#\n" +
+	"\rconnection_id\x18\x01 \x01(\tR\fconnectionId\x121\n" +
+	"\x04kind\x18\x02 \x01(\x0e2\x1d.nokku.v1.ConnectionEventKindR\x04kind\x12\x1c\n" +
 	"\tprincipal\x18\x03 \x01(\tR\tprincipal\x12\x15\n" +
 	"\x06key_id\x18\x04 \x01(\tR\x05keyId\x12\x1f\n" +
 	"\vremote_addr\x18\x05 \x01(\tR\n" +
 	"remoteAddr\x12%\n" +
 	"\x0eclient_version\x18\x06 \x01(\tR\rclientVersion\x12\x18\n" +
 	"\arelayed\x18\a \x01(\bR\arelayed\x12.\n" +
-	"\x04time\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\x04time\"\x15\n" +
+	"\x04time\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\x04time\x12\x0e\n" +
+	"\x02id\x18\t \x01(\tR\x02id\x12\x16\n" +
+	"\x06detail\x18\n" +
+	" \x01(\tR\x06detail\"\x15\n" +
 	"\x13ConnectionReportAck\"3\n" +
 	"\tHeartbeat\x12&\n" +
 	"\n" +
@@ -2586,7 +2688,18 @@ const file_nokku_v1_daemon_proto_rawDesc = "" +
 	"\x03msg\"-\n" +
 	"\x10DaemonRelayReady\x12\x19\n" +
 	"\brelay_id\x18\x01 \x01(\tR\arelayId\"\x13\n" +
-	"\x11DaemonRelayClosed2\x82\x05\n" +
+	"\x11DaemonRelayClosed*\x82\x03\n" +
+	"\x13ConnectionEventKind\x12%\n" +
+	"!CONNECTION_EVENT_KIND_UNSPECIFIED\x10\x00\x12\x1e\n" +
+	"\x1aCONNECTION_EVENT_KIND_OPEN\x10\x01\x12\x1f\n" +
+	"\x1bCONNECTION_EVENT_KIND_CLOSE\x10\x02\x12!\n" +
+	"\x1dCONNECTION_EVENT_KIND_COMMAND\x10\x03\x12'\n" +
+	"#CONNECTION_EVENT_KIND_FILE_TRANSFER\x10\x04\x12!\n" +
+	"\x1dCONNECTION_EVENT_KIND_FORWARD\x10\x05\x12(\n" +
+	"$CONNECTION_EVENT_KIND_REMOTE_FORWARD\x10\x06\x12!\n" +
+	"\x1dCONNECTION_EVENT_KIND_REFUSED\x10\a\x12&\n" +
+	"\"CONNECTION_EVENT_KIND_NOT_RECORDED\x10\b\x12\x1f\n" +
+	"\x1bCONNECTION_EVENT_KIND_SHELL\x10\t2\x82\x05\n" +
 	"\rDaemonService\x12Q\n" +
 	"\tGetDaemon\x12\x1a.nokku.v1.GetDaemonRequest\x1a\x1b.nokku.v1.GetDaemonResponse\"\v\xc2\xf3\x18\x04\x18\x020\x01\x90\x02\x01\x12U\n" +
 	"\fUpdateDaemon\x12\x1d.nokku.v1.UpdateDaemonRequest\x1a\x1e.nokku.v1.UpdateDaemonResponse\"\x06\xc2\xf3\x18\x02\x18\x03\x12X\n" +
@@ -2618,120 +2731,123 @@ func file_nokku_v1_daemon_proto_rawDescGZIP() []byte {
 	return file_nokku_v1_daemon_proto_rawDescData
 }
 
+var file_nokku_v1_daemon_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
 var file_nokku_v1_daemon_proto_msgTypes = make([]protoimpl.MessageInfo, 43)
 var file_nokku_v1_daemon_proto_goTypes = []any{
-	(*Daemon)(nil),                      // 0: nokku.v1.Daemon
-	(*DaemonConfig)(nil),                // 1: nokku.v1.DaemonConfig
-	(*GetDaemonRequest)(nil),            // 2: nokku.v1.GetDaemonRequest
-	(*GetDaemonResponse)(nil),           // 3: nokku.v1.GetDaemonResponse
-	(*UpdateDaemonRequest)(nil),         // 4: nokku.v1.UpdateDaemonRequest
-	(*UpdateDaemonResponse)(nil),        // 5: nokku.v1.UpdateDaemonResponse
-	(*ApproveDaemonRequest)(nil),        // 6: nokku.v1.ApproveDaemonRequest
-	(*ApproveDaemonResponse)(nil),       // 7: nokku.v1.ApproveDaemonResponse
-	(*SetDaemonSafeguardsRequest)(nil),  // 8: nokku.v1.SetDaemonSafeguardsRequest
-	(*SetDaemonSafeguardsResponse)(nil), // 9: nokku.v1.SetDaemonSafeguardsResponse
-	(*ListDaemonsRequest)(nil),          // 10: nokku.v1.ListDaemonsRequest
-	(*ListDaemonsResponse)(nil),         // 11: nokku.v1.ListDaemonsResponse
-	(*CreateSessionRequest)(nil),        // 12: nokku.v1.CreateSessionRequest
-	(*CreateSessionResponse)(nil),       // 13: nokku.v1.CreateSessionResponse
-	(*EnrollDaemonRequest)(nil),         // 14: nokku.v1.EnrollDaemonRequest
-	(*EnrollDaemonResponse)(nil),        // 15: nokku.v1.EnrollDaemonResponse
-	(*AccountPrincipals)(nil),           // 16: nokku.v1.AccountPrincipals
-	(*SyncDaemonRequest)(nil),           // 17: nokku.v1.SyncDaemonRequest
-	(*SyncDaemonResponse)(nil),          // 18: nokku.v1.SyncDaemonResponse
-	(*SignHostCertificateRequest)(nil),  // 19: nokku.v1.SignHostCertificateRequest
-	(*SignHostCertificateResponse)(nil), // 20: nokku.v1.SignHostCertificateResponse
-	(*UnenrollDaemonRequest)(nil),       // 21: nokku.v1.UnenrollDaemonRequest
-	(*UnenrollDaemonResponse)(nil),      // 22: nokku.v1.UnenrollDaemonResponse
-	(*ConnectRequest)(nil),              // 23: nokku.v1.ConnectRequest
-	(*ConnectResponse)(nil),             // 24: nokku.v1.ConnectResponse
-	(*ConnectionReport)(nil),            // 25: nokku.v1.ConnectionReport
-	(*ConnectionEvent)(nil),             // 26: nokku.v1.ConnectionEvent
-	(*ConnectionReportAck)(nil),         // 27: nokku.v1.ConnectionReportAck
-	(*Heartbeat)(nil),                   // 28: nokku.v1.Heartbeat
-	(*StateUpdate)(nil),                 // 29: nokku.v1.StateUpdate
-	(*DaemonSession)(nil),               // 30: nokku.v1.DaemonSession
-	(*RelayOpen)(nil),                   // 31: nokku.v1.RelayOpen
-	(*RelayStart)(nil),                  // 32: nokku.v1.RelayStart
-	(*RelayRequest)(nil),                // 33: nokku.v1.RelayRequest
-	(*RelayReady)(nil),                  // 34: nokku.v1.RelayReady
-	(*RelayResponse)(nil),               // 35: nokku.v1.RelayResponse
-	(*RelayClosed)(nil),                 // 36: nokku.v1.RelayClosed
-	(*DaemonRelayRequest)(nil),          // 37: nokku.v1.DaemonRelayRequest
-	(*DaemonRelayResponse)(nil),         // 38: nokku.v1.DaemonRelayResponse
-	(*DaemonRelayReady)(nil),            // 39: nokku.v1.DaemonRelayReady
-	(*DaemonRelayClosed)(nil),           // 40: nokku.v1.DaemonRelayClosed
-	nil,                                 // 41: nokku.v1.EnrollDaemonRequest.MetadataEntry
-	nil,                                 // 42: nokku.v1.SyncDaemonRequest.MetadataEntry
-	(*timestamppb.Timestamp)(nil),       // 43: google.protobuf.Timestamp
-	(*fieldmaskpb.FieldMask)(nil),       // 44: google.protobuf.FieldMask
-	(*durationpb.Duration)(nil),         // 45: google.protobuf.Duration
-	(*UploadRecordingRequest)(nil),      // 46: nokku.v1.UploadRecordingRequest
-	(*UploadRecordingResponse)(nil),     // 47: nokku.v1.UploadRecordingResponse
+	(ConnectionEventKind)(0),            // 0: nokku.v1.ConnectionEventKind
+	(*Daemon)(nil),                      // 1: nokku.v1.Daemon
+	(*DaemonConfig)(nil),                // 2: nokku.v1.DaemonConfig
+	(*GetDaemonRequest)(nil),            // 3: nokku.v1.GetDaemonRequest
+	(*GetDaemonResponse)(nil),           // 4: nokku.v1.GetDaemonResponse
+	(*UpdateDaemonRequest)(nil),         // 5: nokku.v1.UpdateDaemonRequest
+	(*UpdateDaemonResponse)(nil),        // 6: nokku.v1.UpdateDaemonResponse
+	(*ApproveDaemonRequest)(nil),        // 7: nokku.v1.ApproveDaemonRequest
+	(*ApproveDaemonResponse)(nil),       // 8: nokku.v1.ApproveDaemonResponse
+	(*SetDaemonSafeguardsRequest)(nil),  // 9: nokku.v1.SetDaemonSafeguardsRequest
+	(*SetDaemonSafeguardsResponse)(nil), // 10: nokku.v1.SetDaemonSafeguardsResponse
+	(*ListDaemonsRequest)(nil),          // 11: nokku.v1.ListDaemonsRequest
+	(*ListDaemonsResponse)(nil),         // 12: nokku.v1.ListDaemonsResponse
+	(*CreateSessionRequest)(nil),        // 13: nokku.v1.CreateSessionRequest
+	(*CreateSessionResponse)(nil),       // 14: nokku.v1.CreateSessionResponse
+	(*EnrollDaemonRequest)(nil),         // 15: nokku.v1.EnrollDaemonRequest
+	(*EnrollDaemonResponse)(nil),        // 16: nokku.v1.EnrollDaemonResponse
+	(*AccountPrincipals)(nil),           // 17: nokku.v1.AccountPrincipals
+	(*SyncDaemonRequest)(nil),           // 18: nokku.v1.SyncDaemonRequest
+	(*SyncDaemonResponse)(nil),          // 19: nokku.v1.SyncDaemonResponse
+	(*SignHostCertificateRequest)(nil),  // 20: nokku.v1.SignHostCertificateRequest
+	(*SignHostCertificateResponse)(nil), // 21: nokku.v1.SignHostCertificateResponse
+	(*UnenrollDaemonRequest)(nil),       // 22: nokku.v1.UnenrollDaemonRequest
+	(*UnenrollDaemonResponse)(nil),      // 23: nokku.v1.UnenrollDaemonResponse
+	(*ConnectRequest)(nil),              // 24: nokku.v1.ConnectRequest
+	(*ConnectResponse)(nil),             // 25: nokku.v1.ConnectResponse
+	(*ConnectionReport)(nil),            // 26: nokku.v1.ConnectionReport
+	(*ConnectionEvent)(nil),             // 27: nokku.v1.ConnectionEvent
+	(*ConnectionReportAck)(nil),         // 28: nokku.v1.ConnectionReportAck
+	(*Heartbeat)(nil),                   // 29: nokku.v1.Heartbeat
+	(*StateUpdate)(nil),                 // 30: nokku.v1.StateUpdate
+	(*DaemonSession)(nil),               // 31: nokku.v1.DaemonSession
+	(*RelayOpen)(nil),                   // 32: nokku.v1.RelayOpen
+	(*RelayStart)(nil),                  // 33: nokku.v1.RelayStart
+	(*RelayRequest)(nil),                // 34: nokku.v1.RelayRequest
+	(*RelayReady)(nil),                  // 35: nokku.v1.RelayReady
+	(*RelayResponse)(nil),               // 36: nokku.v1.RelayResponse
+	(*RelayClosed)(nil),                 // 37: nokku.v1.RelayClosed
+	(*DaemonRelayRequest)(nil),          // 38: nokku.v1.DaemonRelayRequest
+	(*DaemonRelayResponse)(nil),         // 39: nokku.v1.DaemonRelayResponse
+	(*DaemonRelayReady)(nil),            // 40: nokku.v1.DaemonRelayReady
+	(*DaemonRelayClosed)(nil),           // 41: nokku.v1.DaemonRelayClosed
+	nil,                                 // 42: nokku.v1.EnrollDaemonRequest.MetadataEntry
+	nil,                                 // 43: nokku.v1.SyncDaemonRequest.MetadataEntry
+	(*timestamppb.Timestamp)(nil),       // 44: google.protobuf.Timestamp
+	(*fieldmaskpb.FieldMask)(nil),       // 45: google.protobuf.FieldMask
+	(*durationpb.Duration)(nil),         // 46: google.protobuf.Duration
+	(*UploadRecordingRequest)(nil),      // 47: nokku.v1.UploadRecordingRequest
+	(*UploadRecordingResponse)(nil),     // 48: nokku.v1.UploadRecordingResponse
 }
 var file_nokku_v1_daemon_proto_depIdxs = []int32{
-	1,  // 0: nokku.v1.Daemon.config:type_name -> nokku.v1.DaemonConfig
-	43, // 1: nokku.v1.Daemon.updated_at:type_name -> google.protobuf.Timestamp
-	43, // 2: nokku.v1.Daemon.created_at:type_name -> google.protobuf.Timestamp
-	43, // 3: nokku.v1.Daemon.last_seen_at:type_name -> google.protobuf.Timestamp
-	43, // 4: nokku.v1.Daemon.behind_since:type_name -> google.protobuf.Timestamp
-	0,  // 5: nokku.v1.GetDaemonResponse.daemon:type_name -> nokku.v1.Daemon
-	1,  // 6: nokku.v1.UpdateDaemonRequest.config:type_name -> nokku.v1.DaemonConfig
-	44, // 7: nokku.v1.UpdateDaemonRequest.update_mask:type_name -> google.protobuf.FieldMask
-	0,  // 8: nokku.v1.ListDaemonsResponse.daemons:type_name -> nokku.v1.Daemon
-	30, // 9: nokku.v1.CreateSessionResponse.session:type_name -> nokku.v1.DaemonSession
-	41, // 10: nokku.v1.EnrollDaemonRequest.metadata:type_name -> nokku.v1.EnrollDaemonRequest.MetadataEntry
-	1,  // 11: nokku.v1.EnrollDaemonResponse.config:type_name -> nokku.v1.DaemonConfig
-	42, // 12: nokku.v1.SyncDaemonRequest.metadata:type_name -> nokku.v1.SyncDaemonRequest.MetadataEntry
-	1,  // 13: nokku.v1.SyncDaemonResponse.config:type_name -> nokku.v1.DaemonConfig
-	16, // 14: nokku.v1.SyncDaemonResponse.principals:type_name -> nokku.v1.AccountPrincipals
-	45, // 15: nokku.v1.SyncDaemonResponse.idle_timeout:type_name -> google.protobuf.Duration
-	28, // 16: nokku.v1.ConnectRequest.heartbeat:type_name -> nokku.v1.Heartbeat
-	25, // 17: nokku.v1.ConnectRequest.connection_report:type_name -> nokku.v1.ConnectionReport
-	29, // 18: nokku.v1.ConnectResponse.state_update:type_name -> nokku.v1.StateUpdate
-	31, // 19: nokku.v1.ConnectResponse.relay_open:type_name -> nokku.v1.RelayOpen
-	27, // 20: nokku.v1.ConnectResponse.connection_report_ack:type_name -> nokku.v1.ConnectionReportAck
-	26, // 21: nokku.v1.ConnectionReport.events:type_name -> nokku.v1.ConnectionEvent
-	43, // 22: nokku.v1.ConnectionEvent.time:type_name -> google.protobuf.Timestamp
-	32, // 23: nokku.v1.RelayRequest.start:type_name -> nokku.v1.RelayStart
-	34, // 24: nokku.v1.RelayResponse.ready:type_name -> nokku.v1.RelayReady
-	36, // 25: nokku.v1.RelayResponse.closed:type_name -> nokku.v1.RelayClosed
-	39, // 26: nokku.v1.DaemonRelayRequest.ready:type_name -> nokku.v1.DaemonRelayReady
-	40, // 27: nokku.v1.DaemonRelayRequest.closed:type_name -> nokku.v1.DaemonRelayClosed
-	40, // 28: nokku.v1.DaemonRelayResponse.closed:type_name -> nokku.v1.DaemonRelayClosed
-	2,  // 29: nokku.v1.DaemonService.GetDaemon:input_type -> nokku.v1.GetDaemonRequest
-	4,  // 30: nokku.v1.DaemonService.UpdateDaemon:input_type -> nokku.v1.UpdateDaemonRequest
-	6,  // 31: nokku.v1.DaemonService.ApproveDaemon:input_type -> nokku.v1.ApproveDaemonRequest
-	8,  // 32: nokku.v1.DaemonService.SetDaemonSafeguards:input_type -> nokku.v1.SetDaemonSafeguardsRequest
-	10, // 33: nokku.v1.DaemonService.ListDaemons:input_type -> nokku.v1.ListDaemonsRequest
-	12, // 34: nokku.v1.DaemonService.CreateSession:input_type -> nokku.v1.CreateSessionRequest
-	33, // 35: nokku.v1.DaemonService.Relay:input_type -> nokku.v1.RelayRequest
-	14, // 36: nokku.v1.DaemonControlService.EnrollDaemon:input_type -> nokku.v1.EnrollDaemonRequest
-	17, // 37: nokku.v1.DaemonControlService.SyncDaemon:input_type -> nokku.v1.SyncDaemonRequest
-	23, // 38: nokku.v1.DaemonControlService.Connect:input_type -> nokku.v1.ConnectRequest
-	37, // 39: nokku.v1.DaemonControlService.DaemonRelay:input_type -> nokku.v1.DaemonRelayRequest
-	19, // 40: nokku.v1.DaemonControlService.SignHostCertificate:input_type -> nokku.v1.SignHostCertificateRequest
-	46, // 41: nokku.v1.DaemonControlService.UploadRecording:input_type -> nokku.v1.UploadRecordingRequest
-	21, // 42: nokku.v1.DaemonControlService.UnenrollDaemon:input_type -> nokku.v1.UnenrollDaemonRequest
-	3,  // 43: nokku.v1.DaemonService.GetDaemon:output_type -> nokku.v1.GetDaemonResponse
-	5,  // 44: nokku.v1.DaemonService.UpdateDaemon:output_type -> nokku.v1.UpdateDaemonResponse
-	7,  // 45: nokku.v1.DaemonService.ApproveDaemon:output_type -> nokku.v1.ApproveDaemonResponse
-	9,  // 46: nokku.v1.DaemonService.SetDaemonSafeguards:output_type -> nokku.v1.SetDaemonSafeguardsResponse
-	11, // 47: nokku.v1.DaemonService.ListDaemons:output_type -> nokku.v1.ListDaemonsResponse
-	13, // 48: nokku.v1.DaemonService.CreateSession:output_type -> nokku.v1.CreateSessionResponse
-	35, // 49: nokku.v1.DaemonService.Relay:output_type -> nokku.v1.RelayResponse
-	15, // 50: nokku.v1.DaemonControlService.EnrollDaemon:output_type -> nokku.v1.EnrollDaemonResponse
-	18, // 51: nokku.v1.DaemonControlService.SyncDaemon:output_type -> nokku.v1.SyncDaemonResponse
-	24, // 52: nokku.v1.DaemonControlService.Connect:output_type -> nokku.v1.ConnectResponse
-	38, // 53: nokku.v1.DaemonControlService.DaemonRelay:output_type -> nokku.v1.DaemonRelayResponse
-	20, // 54: nokku.v1.DaemonControlService.SignHostCertificate:output_type -> nokku.v1.SignHostCertificateResponse
-	47, // 55: nokku.v1.DaemonControlService.UploadRecording:output_type -> nokku.v1.UploadRecordingResponse
-	22, // 56: nokku.v1.DaemonControlService.UnenrollDaemon:output_type -> nokku.v1.UnenrollDaemonResponse
-	43, // [43:57] is the sub-list for method output_type
-	29, // [29:43] is the sub-list for method input_type
-	29, // [29:29] is the sub-list for extension type_name
-	29, // [29:29] is the sub-list for extension extendee
-	0,  // [0:29] is the sub-list for field type_name
+	2,  // 0: nokku.v1.Daemon.config:type_name -> nokku.v1.DaemonConfig
+	44, // 1: nokku.v1.Daemon.updated_at:type_name -> google.protobuf.Timestamp
+	44, // 2: nokku.v1.Daemon.created_at:type_name -> google.protobuf.Timestamp
+	44, // 3: nokku.v1.Daemon.last_seen_at:type_name -> google.protobuf.Timestamp
+	44, // 4: nokku.v1.Daemon.behind_since:type_name -> google.protobuf.Timestamp
+	1,  // 5: nokku.v1.GetDaemonResponse.daemon:type_name -> nokku.v1.Daemon
+	2,  // 6: nokku.v1.UpdateDaemonRequest.config:type_name -> nokku.v1.DaemonConfig
+	45, // 7: nokku.v1.UpdateDaemonRequest.update_mask:type_name -> google.protobuf.FieldMask
+	1,  // 8: nokku.v1.ListDaemonsResponse.daemons:type_name -> nokku.v1.Daemon
+	31, // 9: nokku.v1.CreateSessionResponse.session:type_name -> nokku.v1.DaemonSession
+	42, // 10: nokku.v1.EnrollDaemonRequest.metadata:type_name -> nokku.v1.EnrollDaemonRequest.MetadataEntry
+	2,  // 11: nokku.v1.EnrollDaemonResponse.config:type_name -> nokku.v1.DaemonConfig
+	43, // 12: nokku.v1.SyncDaemonRequest.metadata:type_name -> nokku.v1.SyncDaemonRequest.MetadataEntry
+	2,  // 13: nokku.v1.SyncDaemonResponse.config:type_name -> nokku.v1.DaemonConfig
+	17, // 14: nokku.v1.SyncDaemonResponse.principals:type_name -> nokku.v1.AccountPrincipals
+	46, // 15: nokku.v1.SyncDaemonResponse.idle_timeout:type_name -> google.protobuf.Duration
+	29, // 16: nokku.v1.ConnectRequest.heartbeat:type_name -> nokku.v1.Heartbeat
+	26, // 17: nokku.v1.ConnectRequest.connection_report:type_name -> nokku.v1.ConnectionReport
+	30, // 18: nokku.v1.ConnectResponse.state_update:type_name -> nokku.v1.StateUpdate
+	32, // 19: nokku.v1.ConnectResponse.relay_open:type_name -> nokku.v1.RelayOpen
+	28, // 20: nokku.v1.ConnectResponse.connection_report_ack:type_name -> nokku.v1.ConnectionReportAck
+	27, // 21: nokku.v1.ConnectionReport.events:type_name -> nokku.v1.ConnectionEvent
+	0,  // 22: nokku.v1.ConnectionEvent.kind:type_name -> nokku.v1.ConnectionEventKind
+	44, // 23: nokku.v1.ConnectionEvent.time:type_name -> google.protobuf.Timestamp
+	33, // 24: nokku.v1.RelayRequest.start:type_name -> nokku.v1.RelayStart
+	35, // 25: nokku.v1.RelayResponse.ready:type_name -> nokku.v1.RelayReady
+	37, // 26: nokku.v1.RelayResponse.closed:type_name -> nokku.v1.RelayClosed
+	40, // 27: nokku.v1.DaemonRelayRequest.ready:type_name -> nokku.v1.DaemonRelayReady
+	41, // 28: nokku.v1.DaemonRelayRequest.closed:type_name -> nokku.v1.DaemonRelayClosed
+	41, // 29: nokku.v1.DaemonRelayResponse.closed:type_name -> nokku.v1.DaemonRelayClosed
+	3,  // 30: nokku.v1.DaemonService.GetDaemon:input_type -> nokku.v1.GetDaemonRequest
+	5,  // 31: nokku.v1.DaemonService.UpdateDaemon:input_type -> nokku.v1.UpdateDaemonRequest
+	7,  // 32: nokku.v1.DaemonService.ApproveDaemon:input_type -> nokku.v1.ApproveDaemonRequest
+	9,  // 33: nokku.v1.DaemonService.SetDaemonSafeguards:input_type -> nokku.v1.SetDaemonSafeguardsRequest
+	11, // 34: nokku.v1.DaemonService.ListDaemons:input_type -> nokku.v1.ListDaemonsRequest
+	13, // 35: nokku.v1.DaemonService.CreateSession:input_type -> nokku.v1.CreateSessionRequest
+	34, // 36: nokku.v1.DaemonService.Relay:input_type -> nokku.v1.RelayRequest
+	15, // 37: nokku.v1.DaemonControlService.EnrollDaemon:input_type -> nokku.v1.EnrollDaemonRequest
+	18, // 38: nokku.v1.DaemonControlService.SyncDaemon:input_type -> nokku.v1.SyncDaemonRequest
+	24, // 39: nokku.v1.DaemonControlService.Connect:input_type -> nokku.v1.ConnectRequest
+	38, // 40: nokku.v1.DaemonControlService.DaemonRelay:input_type -> nokku.v1.DaemonRelayRequest
+	20, // 41: nokku.v1.DaemonControlService.SignHostCertificate:input_type -> nokku.v1.SignHostCertificateRequest
+	47, // 42: nokku.v1.DaemonControlService.UploadRecording:input_type -> nokku.v1.UploadRecordingRequest
+	22, // 43: nokku.v1.DaemonControlService.UnenrollDaemon:input_type -> nokku.v1.UnenrollDaemonRequest
+	4,  // 44: nokku.v1.DaemonService.GetDaemon:output_type -> nokku.v1.GetDaemonResponse
+	6,  // 45: nokku.v1.DaemonService.UpdateDaemon:output_type -> nokku.v1.UpdateDaemonResponse
+	8,  // 46: nokku.v1.DaemonService.ApproveDaemon:output_type -> nokku.v1.ApproveDaemonResponse
+	10, // 47: nokku.v1.DaemonService.SetDaemonSafeguards:output_type -> nokku.v1.SetDaemonSafeguardsResponse
+	12, // 48: nokku.v1.DaemonService.ListDaemons:output_type -> nokku.v1.ListDaemonsResponse
+	14, // 49: nokku.v1.DaemonService.CreateSession:output_type -> nokku.v1.CreateSessionResponse
+	36, // 50: nokku.v1.DaemonService.Relay:output_type -> nokku.v1.RelayResponse
+	16, // 51: nokku.v1.DaemonControlService.EnrollDaemon:output_type -> nokku.v1.EnrollDaemonResponse
+	19, // 52: nokku.v1.DaemonControlService.SyncDaemon:output_type -> nokku.v1.SyncDaemonResponse
+	25, // 53: nokku.v1.DaemonControlService.Connect:output_type -> nokku.v1.ConnectResponse
+	39, // 54: nokku.v1.DaemonControlService.DaemonRelay:output_type -> nokku.v1.DaemonRelayResponse
+	21, // 55: nokku.v1.DaemonControlService.SignHostCertificate:output_type -> nokku.v1.SignHostCertificateResponse
+	48, // 56: nokku.v1.DaemonControlService.UploadRecording:output_type -> nokku.v1.UploadRecordingResponse
+	23, // 57: nokku.v1.DaemonControlService.UnenrollDaemon:output_type -> nokku.v1.UnenrollDaemonResponse
+	44, // [44:58] is the sub-list for method output_type
+	30, // [30:44] is the sub-list for method input_type
+	30, // [30:30] is the sub-list for extension type_name
+	30, // [30:30] is the sub-list for extension extendee
+	0,  // [0:30] is the sub-list for field type_name
 }
 
 func init() { file_nokku_v1_daemon_proto_init() }
@@ -2773,13 +2889,14 @@ func file_nokku_v1_daemon_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_nokku_v1_daemon_proto_rawDesc), len(file_nokku_v1_daemon_proto_rawDesc)),
-			NumEnums:      0,
+			NumEnums:      1,
 			NumMessages:   43,
 			NumExtensions: 0,
 			NumServices:   2,
 		},
 		GoTypes:           file_nokku_v1_daemon_proto_goTypes,
 		DependencyIndexes: file_nokku_v1_daemon_proto_depIdxs,
+		EnumInfos:         file_nokku_v1_daemon_proto_enumTypes,
 		MessageInfos:      file_nokku_v1_daemon_proto_msgTypes,
 	}.Build()
 	File_nokku_v1_daemon_proto = out.File

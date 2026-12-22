@@ -16,6 +16,7 @@ import (
 	nokkuv1 "github.com/nokku-sh/nokku/gen/nokku/v1"
 	"github.com/nokku-sh/nokku/gen/nokku/v1/nokkuv1connect"
 
+	"github.com/nokku-sh/nokku/core/internal/access"
 	"github.com/nokku-sh/nokku/core/internal/api"
 	"github.com/nokku-sh/nokku/core/internal/app"
 	"github.com/nokku-sh/nokku/core/internal/db"
@@ -204,9 +205,7 @@ func TestAccessRequestFlow(t *testing.T) {
 			days,
 		)
 		require.NoError(t, err)
-		// The query the expiry job runs every minute.
-		_, err = cfg.Conn.Sys().ExpireAccessRequests(ctx)
-		require.NoError(t, err)
+		require.NoError(t, access.Expire(ctx, cfg.Conn))
 		got, err := asEditor.GetAccessRequest(ctx, &nokkuv1.GetAccessRequestRequest{Id: new(late.GetId())})
 		require.NoError(t, err, "whoever answers requests sees them")
 		return got.GetRequest().GetStatus()

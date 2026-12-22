@@ -1,4 +1,4 @@
--- name: InsertAuditLog :exec
+-- name: InsertAuditLogs :batchexec
 -- An event with an id of its own is stored once, however often it comes.
 INSERT INTO
   audit.audit_logs (

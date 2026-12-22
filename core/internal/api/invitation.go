@@ -124,12 +124,14 @@ func (s *invitationService) DeleteInvitation(
 ) (*nokkuv1.DeleteInvitationResponse, error) {
 	address := iam.NormalizeEmail(req.GetEmail())
 	audit.SetTarget(ctx, address)
-	n, err := s.cfg.Conn.Tenant().DeleteInvite(ctx, address)
-	if err != nil {
+	if err := s.cfg.Audit.Tx(ctx, func(q *db.Queries) error {
+		n, err := q.DeleteInvite(ctx, address)
+		if err == nil && n == 0 {
+			return connect.NewError(connect.CodeNotFound, "no pending invite for this address")
+		}
+		return err
+	}); err != nil {
 		return nil, err
-	}
-	if n == 0 {
-		return nil, connect.NewError(connect.CodeNotFound, "no pending invite for this address")
 	}
 	return &nokkuv1.DeleteInvitationResponse{}, nil
 }

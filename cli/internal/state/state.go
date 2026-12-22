@@ -47,6 +47,8 @@ type Target struct {
 	ManualSyncAt time.Time `json:"manual_sync_at,omitzero"`
 	// CreatedBy is who added the target, only they pin a new host key with nk sync.
 	CreatedBy string `json:"created_by,omitempty"`
+	// CreatedByName only comes with a list of all targets.
+	CreatedByName string `json:"-"`
 }
 
 // Config keeps a session with the API that issued it.

@@ -442,6 +442,44 @@ func TestCreateSession(t *testing.T) {
 	assert.Eventually(t, func() bool {
 		return len(cfg.Pool.ListSessions(enrolled.GetTargetId())) == 0
 	}, 5*time.Second, 20*time.Millisecond, "session outlived its shell")
+
+	// A login that can't be checked closes nothing. One that is gone closes the shell with the next ping.
+	_, ws = openShell()
+	owner, err := pgx.Connect(t.Context(), "")
+	require.NoError(t, err)
+	defer func() { _ = owner.Close(context.WithoutCancel(t.Context())) }()
+	allow := func() {
+		_, err := owner.Exec(context.WithoutCancel(t.Context()), "GRANT SELECT ON access_tokens TO nokku_app")
+		require.NoError(t, err)
+	}
+	defer allow()
+	_, err = owner.Exec(t.Context(), "REVOKE SELECT ON access_tokens FROM nokku_app")
+	require.NoError(t, err)
+	closed := make(chan error, 1)
+	go func() {
+		for {
+			if _, _, err := ws.Read(t.Context()); err != nil {
+				closed <- err
+				return
+			}
+		}
+	}()
+	select {
+	case err := <-closed:
+		require.Fail(t, "a database error closed the terminal", err)
+	case <-time.After(22 * time.Second):
+	}
+	allow()
+	inWorkspace(t, cfg, workspaceID, func(q *db.Queries) error {
+		_, err := q.DeleteSubjectTokens(t.Context(), memberPrincipal.ID)
+		return err
+	})
+	select {
+	case err := <-closed:
+		assert.Equal(t, websocket.StatusPolicyViolation, websocket.CloseStatus(err), "after the sign-out, got %v", err)
+	case <-time.After(30 * time.Second):
+		require.Fail(t, "the terminal outlived its login")
+	}
 }
 
 // daemonAuth signs one call the way nokkud does.
@@ -763,7 +801,7 @@ func TestRevokeEverywhereReachesEveryServer(t *testing.T) {
 		return nklogin.Principal(u.ID, s.enrolled.GetTargetId(), "root")
 	}
 	// Expire now, or a grant another test left wakes these daemons later.
-	require.NoError(t, access.Expire(t.Context(), cfg.Conn, cfg.Audit.Append))
+	require.NoError(t, access.Expire(t.Context(), cfg.Conn))
 	for _, s := range servers {
 		synced := sync(s)
 		require.Len(t, synced.GetPrincipals(), 1)

@@ -31,8 +31,12 @@ const (
 	// Access changes come in bursts, like a grant on many servers. The first is acted on at once, then the passes
 	// over the workspace come this far apart.
 	mergeWindow = 200 * time.Millisecond
-	// The net under a lost notification, and what ends a grant that ran out on time.
+	// The net under a lost notification.
 	sweepEvery = time.Minute
+	// sliceSize bounds what a pass holds in memory, and how long the other workspaces wait for their turn.
+	sliceSize    = 1000
+	sliceTimeout = 30 * time.Second
+	maxRetryWait = 10 * time.Second
 )
 
 type daemonConn struct {
@@ -56,6 +60,17 @@ type daemonConn struct {
 	behindSince  atomic.Pointer[time.Time]
 }
 
+// pass is what is left to look at in one workspace.
+type pass struct {
+	// joined just connected and go first, todo is the rest of the running pass and done what it looked at already.
+	joined, todo, done []*daemonConn
+	// changed says something did since the last turn, so what is done has to be looked at again.
+	changed bool
+	// after is when its next turn may come, retryWait grows while its turns fail.
+	after     time.Time
+	retryWait time.Duration
+}
+
 // connection lets tests stub db.Connection without Postgres.
 type connection interface {
 	SysTx(ctx context.Context, fn func(*db.Queries) error) error
@@ -74,10 +89,10 @@ type Pool struct {
 	record  func(context.Context, *audit.Event)
 	started time.Time
 
-	// dirty are the workspaces reconcileLoop has to look at, wake tells it there are some.
-	dirtyMu sync.Mutex
-	dirty   map[string]struct{}
-	wake    chan struct{}
+	// passes is what reconcileLoop has to do, by workspace. wake tells it there is more.
+	passMu sync.Mutex
+	passes map[string]*pass
+	wake   chan struct{}
 
 	// reportLimits paces each daemon's connection reports.
 	reportMu     sync.Mutex
@@ -102,7 +117,7 @@ func newPool(conn connection, record func(context.Context, *audit.Event)) *Pool 
 		conn:          conn,
 		record:        record,
 		started:       time.Now(),
-		dirty:         make(map[string]struct{}),
+		passes:        make(map[string]*pass),
 		wake:          make(chan struct{}, 1),
 		reportLimits:  make(map[string]*rate.Limiter),
 	}
@@ -274,11 +289,25 @@ func (p *Pool) listen(ctx context.Context, cfg *pgx.ConnConfig) error {
 	}
 }
 
-// mark has reconcileLoop look at a workspace. A workspace waits once, however often it is marked.
+// mark asks for a pass over a workspace. It waits once, however often it is marked.
 func (p *Pool) mark(workspaceID string) {
-	p.dirtyMu.Lock()
-	p.dirty[workspaceID] = struct{}{}
-	p.dirtyMu.Unlock()
+	p.queue(workspaceID, func(w *pass) { w.changed = true })
+}
+
+// join has reconcileLoop look at a daemon that just connected, without a pass over its whole workspace.
+func (p *Pool) join(c *daemonConn) {
+	p.queue(c.workspaceID, func(w *pass) { w.joined = append(w.joined, c) })
+}
+
+func (p *Pool) queue(workspaceID string, add func(*pass)) {
+	p.passMu.Lock()
+	w := p.passes[workspaceID]
+	if w == nil {
+		w = &pass{}
+		p.passes[workspaceID] = w
+	}
+	add(w)
+	p.passMu.Unlock()
 	select {
 	case p.wake <- struct{}{}:
 	default:
@@ -295,8 +324,7 @@ func (p *Pool) markAll() {
 	}
 }
 
-// reconcileLoop runs until ctx ends. For each marked workspace it works out what every daemon should hold and wakes
-// the ones that hold something else, so a change costs one pass and a sync per daemon it touches.
+// reconcileLoop is the only one to reconcile, so an older answer never replaces a newer one.
 func (p *Pool) reconcileLoop(ctx context.Context) {
 	sweep := time.NewTicker(sweepEvery)
 	defer sweep.Stop()
@@ -306,41 +334,91 @@ func (p *Pool) reconcileLoop(ctx context.Context) {
 			return
 		case <-sweep.C:
 			p.markAll()
-			continue
 		case <-p.wake:
-		}
-		p.dirtyMu.Lock()
-		marked := p.dirty
-		p.dirty = make(map[string]struct{})
-		p.dirtyMu.Unlock()
-		for workspaceID := range marked {
-			if err := p.reconcile(ctx, workspaceID); err != nil && ctx.Err() == nil {
-				// The sweep comes back to it.
-				slog.Warn("working out what the daemons should hold", "workspace_id", workspaceID, "error", err)
-			}
-		}
-		// A lone change, like a revoke, was acted on at once. What follows it within the window shares one pass.
-		select {
-		case <-ctx.Done():
-			return
-		case <-time.After(mergeWindow):
+		case <-time.After(p.round(ctx)):
 		}
 	}
 }
 
-func (p *Pool) reconcile(ctx context.Context, workspaceID string) error {
-	p.mu.RLock()
-	daemons := make([]*daemonConn, 0, len(p.byWksp[workspaceID]))
-	for daemonID := range p.byWksp[workspaceID] {
-		if c := p.byID[daemonID]; c != nil {
-			daemons = append(daemons, c)
+// round gives every waiting workspace one turn and says how long until the next is due.
+func (p *Pool) round(ctx context.Context) time.Duration {
+	p.passMu.Lock()
+	waiting := slices.Collect(maps.Keys(p.passes))
+	p.passMu.Unlock()
+	next := sweepEvery
+	for _, workspaceID := range waiting {
+		next = min(next, p.turn(ctx, workspaceID))
+	}
+	return next
+}
+
+// turn does one slice of a workspace's pass and says how long until its next turn.
+func (p *Pool) turn(ctx context.Context, workspaceID string) time.Duration {
+	p.passMu.Lock()
+	w := p.passes[workspaceID]
+	if wait := time.Until(w.after); wait > 0 {
+		p.passMu.Unlock()
+		return wait
+	}
+	if w.changed {
+		if len(w.todo) == 0 {
+			w.todo = p.connsIn(workspaceID)
+		} else {
+			w.todo = append(w.todo, w.done...)
 		}
+		w.done, w.changed = nil, false
 	}
-	p.mu.RUnlock()
-	if len(daemons) == 0 {
-		return nil
+	joined, todo := w.joined[:min(len(w.joined), sliceSize)], w.todo[:min(len(w.todo), sliceSize)]
+	if len(joined)+len(todo) == 0 {
+		delete(p.passes, workspaceID)
+		p.passMu.Unlock()
+		return sweepEvery
 	}
-	answers, err := Answers(actor.WithWorkspace(ctx, actor.Workspace{ID: workspaceID}), p.conn)
+	p.passMu.Unlock()
+
+	slice := slices.Concat(joined, todo)
+	err := p.reconcile(ctx, workspaceID, slice)
+
+	p.passMu.Lock()
+	defer p.passMu.Unlock()
+	if err != nil {
+		if ctx.Err() == nil {
+			slog.Warn("working out what the daemons should hold", "workspace_id", workspaceID, "error", err)
+		}
+		w.retryWait = min(max(2*w.retryWait, time.Second), maxRetryWait)
+		w.after = time.Now().Add(w.retryWait)
+		return w.retryWait
+	}
+	w.retryWait = 0
+	w.joined, w.todo = w.joined[len(joined):], w.todo[len(todo):]
+	if len(w.joined)+len(w.todo) > 0 {
+		w.done = append(w.done, slice...)
+		return 0
+	}
+	w.done = nil
+	// A lone change, like a revoke, was acted on at once. What follows it within the window shares one pass.
+	w.after = time.Now().Add(mergeWindow)
+	return mergeWindow
+}
+
+func (p *Pool) connsIn(workspaceID string) []*daemonConn {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	conns := make([]*daemonConn, 0, len(p.byWksp[workspaceID]))
+	for daemonID := range p.byWksp[workspaceID] {
+		conns = append(conns, p.byID[daemonID])
+	}
+	return conns
+}
+
+func (p *Pool) reconcile(ctx context.Context, workspaceID string, daemons []*daemonConn) error {
+	ctx, cancel := context.WithTimeout(ctx, sliceTimeout)
+	defer cancel()
+	targetIDs := make([]string, 0, len(daemons))
+	for _, c := range daemons {
+		targetIDs = append(targetIDs, c.daemonID)
+	}
+	answers, err := Answers(actor.WithWorkspace(ctx, actor.Workspace{ID: workspaceID}), p.conn, targetIDs)
 	if err != nil {
 		return err
 	}

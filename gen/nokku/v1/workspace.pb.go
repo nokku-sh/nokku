@@ -130,6 +130,7 @@ type WorkspaceSettings struct {
 	DefaultDaemonConfig *DaemonConfig          `protobuf:"bytes,1,opt,name=default_daemon_config,json=defaultDaemonConfig" json:"default_daemon_config,omitempty"`
 	EnforceSso          *bool                  `protobuf:"varint,2,opt,name=enforce_sso,json=enforceSso" json:"enforce_sso,omitempty"`
 	SessionIdleTimeout  *durationpb.Duration   `protobuf:"bytes,3,opt,name=session_idle_timeout,json=sessionIdleTimeout" json:"session_idle_timeout,omitempty"`
+	AuditCommandText    *bool                  `protobuf:"varint,4,opt,name=audit_command_text,json=auditCommandText" json:"audit_command_text,omitempty"`
 	unknownFields       protoimpl.UnknownFields
 	sizeCache           protoimpl.SizeCache
 }
@@ -183,6 +184,13 @@ func (x *WorkspaceSettings) GetSessionIdleTimeout() *durationpb.Duration {
 		return x.SessionIdleTimeout
 	}
 	return nil
+}
+
+func (x *WorkspaceSettings) GetAuditCommandText() bool {
+	if x != nil && x.AuditCommandText != nil {
+		return *x.AuditCommandText
+	}
+	return false
 }
 
 type GetWorkspaceRequest struct {
@@ -570,6 +578,7 @@ type UpdateDaemonDefaultsRequest struct {
 	DefaultDaemonConfig *DaemonConfig          `protobuf:"bytes,1,opt,name=default_daemon_config,json=defaultDaemonConfig" json:"default_daemon_config,omitempty"`
 	SessionIdleTimeout  *durationpb.Duration   `protobuf:"bytes,2,opt,name=session_idle_timeout,json=sessionIdleTimeout" json:"session_idle_timeout,omitempty"`
 	UpdateMask          *fieldmaskpb.FieldMask `protobuf:"bytes,3,opt,name=update_mask,json=updateMask" json:"update_mask,omitempty"`
+	AuditCommandText    *bool                  `protobuf:"varint,4,opt,name=audit_command_text,json=auditCommandText" json:"audit_command_text,omitempty"`
 	unknownFields       protoimpl.UnknownFields
 	sizeCache           protoimpl.SizeCache
 }
@@ -623,6 +632,13 @@ func (x *UpdateDaemonDefaultsRequest) GetUpdateMask() *fieldmaskpb.FieldMask {
 		return x.UpdateMask
 	}
 	return nil
+}
+
+func (x *UpdateDaemonDefaultsRequest) GetAuditCommandText() bool {
+	if x != nil && x.AuditCommandText != nil {
+		return *x.AuditCommandText
+	}
+	return false
 }
 
 type UpdateDaemonDefaultsResponse struct {
@@ -1044,12 +1060,13 @@ const file_nokku_v1_workspace_proto_rawDesc = "" +
 	"created_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x129\n" +
 	"\n" +
 	"updated_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12)\n" +
-	"\x10requestable_tags\x18\b \x03(\tR\x0frequestableTags\"\xdd\x01\n" +
+	"\x10requestable_tags\x18\b \x03(\tR\x0frequestableTags\"\x8b\x02\n" +
 	"\x11WorkspaceSettings\x12J\n" +
 	"\x15default_daemon_config\x18\x01 \x01(\v2\x16.nokku.v1.DaemonConfigR\x13defaultDaemonConfig\x12\x1f\n" +
 	"\venforce_sso\x18\x02 \x01(\bR\n" +
 	"enforceSso\x12[\n" +
-	"\x14session_idle_timeout\x18\x03 \x01(\v2\x19.google.protobuf.DurationB\x0e\xbaH\v\xaa\x01\b\"\x04\b\x80\xa3\x052\x00R\x12sessionIdleTimeout\"\x15\n" +
+	"\x14session_idle_timeout\x18\x03 \x01(\v2\x19.google.protobuf.DurationB\x0e\xbaH\v\xaa\x01\b\"\x04\b\x80\xa3\x052\x00R\x12sessionIdleTimeout\x12,\n" +
+	"\x12audit_command_text\x18\x04 \x01(\bR\x10auditCommandText\"\x15\n" +
 	"\x13GetWorkspaceRequest\"\xfd\x03\n" +
 	"\x14GetWorkspaceResponse\x121\n" +
 	"\tworkspace\x18\x01 \x01(\v2\x13.nokku.v1.WorkspaceR\tworkspace\x12\x19\n" +
@@ -1082,12 +1099,13 @@ const file_nokku_v1_workspace_proto_rawDesc = "" +
 	"\x15SetEnforceSSOResponse\x121\n" +
 	"\tworkspace\x18\x01 \x01(\v2\x13.nokku.v1.WorkspaceR\tworkspace\"L\n" +
 	"\x17UpdateWorkspaceResponse\x121\n" +
-	"\tworkspace\x18\x01 \x01(\v2\x13.nokku.v1.WorkspaceR\tworkspace\"\xa3\x03\n" +
+	"\tworkspace\x18\x01 \x01(\v2\x13.nokku.v1.WorkspaceR\tworkspace\"\xe5\x03\n" +
 	"\x1bUpdateDaemonDefaultsRequest\x12J\n" +
 	"\x15default_daemon_config\x18\x01 \x01(\v2\x16.nokku.v1.DaemonConfigR\x13defaultDaemonConfig\x12[\n" +
-	"\x14session_idle_timeout\x18\x02 \x01(\v2\x19.google.protobuf.DurationB\x0e\xbaH\v\xaa\x01\b\"\x04\b\x80\xa3\x052\x00R\x12sessionIdleTimeout\x12\xda\x01\n" +
-	"\vupdate_mask\x18\x03 \x01(\v2\x1a.google.protobuf.FieldMaskB\x9c\x01\xbaH\x98\x01\xc8\x01\x01\xe2\x01\x91\x01\x12&default_daemon_config.allow_forwarding\x12,default_daemon_config.allow_agent_forwarding\x12#default_daemon_config.gateway_ports\x12\x14session_idle_timeoutR\n" +
-	"updateMask\"Q\n" +
+	"\x14session_idle_timeout\x18\x02 \x01(\v2\x19.google.protobuf.DurationB\x0e\xbaH\v\xaa\x01\b\"\x04\b\x80\xa3\x052\x00R\x12sessionIdleTimeout\x12\xee\x01\n" +
+	"\vupdate_mask\x18\x03 \x01(\v2\x1a.google.protobuf.FieldMaskB\xb0\x01\xbaH\xac\x01\xc8\x01\x01\xe2\x01\xa5\x01\x12&default_daemon_config.allow_forwarding\x12,default_daemon_config.allow_agent_forwarding\x12#default_daemon_config.gateway_ports\x12\x14session_idle_timeout\x12\x12audit_command_textR\n" +
+	"updateMask\x12,\n" +
+	"\x12audit_command_text\x18\x04 \x01(\bR\x10auditCommandText\"Q\n" +
 	"\x1cUpdateDaemonDefaultsResponse\x121\n" +
 	"\tworkspace\x18\x01 \x01(\v2\x13.nokku.v1.WorkspaceR\tworkspace\"l\n" +
 	"\x1bSetDefaultSafeguardsRequest\x12'\n" +

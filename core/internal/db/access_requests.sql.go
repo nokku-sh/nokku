@@ -135,28 +135,22 @@ WHERE
   status = 1 -- pending
   AND created_at < NOW() - INTERVAL '7 days'
 RETURNING
-  id,
-  workspace_id
+  id
 `
 
-type ExpireAccessRequestsRow struct {
-	ID          string `json:"id"`
-	WorkspaceID string `json:"workspaceId"`
-}
-
-func (q *Queries) ExpireAccessRequests(ctx context.Context) ([]*ExpireAccessRequestsRow, error) {
+func (q *Queries) ExpireAccessRequests(ctx context.Context) ([]string, error) {
 	rows, err := q.db.Query(ctx, expireAccessRequests)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []*ExpireAccessRequestsRow
+	var items []string
 	for rows.Next() {
-		var i ExpireAccessRequestsRow
-		if err := rows.Scan(&i.ID, &i.WorkspaceID); err != nil {
+		var id string
+		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}
-		items = append(items, &i)
+		items = append(items, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

@@ -58,7 +58,7 @@ func (s *serviceAccountService) CreateServiceAccount(
 	}
 
 	var result *db.ServiceAccount
-	if err := s.cfg.Conn.TenantTx(ctx, func(q *db.Queries) (err error) {
+	if err := s.cfg.Audit.Tx(ctx, func(q *db.Queries) (err error) {
 		saID, err := q.CreateServiceAccount(ctx, &db.CreateServiceAccountParams{
 			Name:          req.GetName(),
 			Description:   req.GetDescription(),
@@ -145,7 +145,7 @@ func (s *serviceAccountService) update(
 	params *db.UpdateServiceAccountParams,
 ) (*db.ServiceAccount, error) {
 	var result *db.ServiceAccount
-	err := s.cfg.Conn.TenantTx(ctx, func(q *db.Queries) error {
+	err := s.cfg.Audit.Tx(ctx, func(q *db.Queries) error {
 		if err := checkCanManageServiceAccount(ctx, q, params.ServiceAccountID); err != nil {
 			return err
 		}
@@ -199,7 +199,7 @@ func (s *serviceAccountService) DeleteServiceAccount(
 	ctx context.Context,
 	req *nokkuv1.DeleteServiceAccountRequest,
 ) (*nokkuv1.DeleteServiceAccountResponse, error) {
-	if err := s.cfg.Conn.TenantTx(ctx, func(q *db.Queries) error {
+	if err := s.cfg.Audit.Tx(ctx, func(q *db.Queries) error {
 		if err := checkCanManageServiceAccount(ctx, q, req.GetId()); err != nil {
 			return err
 		}
@@ -219,20 +219,26 @@ func (s *serviceAccountService) CreateServiceAccountToken(
 	if err != nil {
 		return nil, err
 	}
-	if err := checkCanManageServiceAccount(ctx, s.cfg.Conn.Tenant(), req.GetServiceAccountId()); err != nil {
+	var tok *db.AccessToken
+	var secret string
+	if err := s.cfg.Audit.Tx(ctx, func(q *db.Queries) (err error) {
+		if err := checkCanManageServiceAccount(ctx, q, req.GetServiceAccountId()); err != nil {
+			return err
+		}
+		if tok, secret, err = s.cfg.IAM.IssueToken(ctx, q, iam.TokenParams{
+			SubjectID: req.GetServiceAccountId(),
+			Kind:      actor.KindServiceAccount,
+			Method:    iam.MethodToken,
+			Label:     req.GetLabel(),
+			TTL:       ttl,
+		}); err != nil {
+			return err
+		}
+		audit.SetTarget(ctx, tok.ID)
+		return nil
+	}); err != nil {
 		return nil, err
 	}
-	tok, secret, err := s.cfg.IAM.IssueToken(ctx, iam.TokenParams{
-		SubjectID: req.GetServiceAccountId(),
-		Kind:      actor.KindServiceAccount,
-		Method:    iam.MethodToken,
-		Label:     req.GetLabel(),
-		TTL:       ttl,
-	})
-	if err != nil {
-		return nil, err
-	}
-	audit.SetTarget(ctx, tok.ID)
 	return &nokkuv1.CreateServiceAccountTokenResponse{
 		Token:  tok.ToServiceAccountToken(),
 		Secret: &secret,
@@ -255,19 +261,20 @@ func (s *serviceAccountService) RevokeServiceAccountToken(
 	ctx context.Context,
 	req *nokkuv1.RevokeServiceAccountTokenRequest,
 ) (*nokkuv1.RevokeServiceAccountTokenResponse, error) {
-	q := s.cfg.Conn.Tenant()
-	if err := checkCanManageServiceAccount(ctx, q, req.GetServiceAccountId()); err != nil {
+	if err := s.cfg.Audit.Tx(ctx, func(q *db.Queries) error {
+		if err := checkCanManageServiceAccount(ctx, q, req.GetServiceAccountId()); err != nil {
+			return err
+		}
+		n, err := q.DeleteServiceAccountToken(ctx, &db.DeleteServiceAccountTokenParams{
+			ID:               req.GetId(),
+			ServiceAccountID: req.GetServiceAccountId(),
+		})
+		if err == nil && n == 0 {
+			return errNotFound
+		}
+		return err
+	}); err != nil {
 		return nil, err
-	}
-	n, err := q.DeleteServiceAccountToken(ctx, &db.DeleteServiceAccountTokenParams{
-		ID:               req.GetId(),
-		ServiceAccountID: req.GetServiceAccountId(),
-	})
-	if err != nil {
-		return nil, err
-	}
-	if n == 0 {
-		return nil, errNotFound
 	}
 	return &nokkuv1.RevokeServiceAccountTokenResponse{}, nil
 }
@@ -280,31 +287,35 @@ func (s *serviceAccountService) AddServiceAccountFederation(
 	if err := iam.ValidateFederation(req.GetIssuer(), req.GetClaims()); err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err.Error())
 	}
-	q := s.cfg.Conn.Tenant()
-	if err := checkCanManageServiceAccount(ctx, q, req.GetServiceAccountId()); err != nil {
+	var rule *db.ServiceAccountFederation
+	if err := s.cfg.Audit.Tx(ctx, func(q *db.Queries) error {
+		if err := checkCanManageServiceAccount(ctx, q, req.GetServiceAccountId()); err != nil {
+			return err
+		}
+		rules, err := q.ListServiceAccountFederations(ctx, req.GetServiceAccountId())
+		if err != nil {
+			return err
+		}
+		if len(rules) >= maxRulesPerAccount {
+			return connect.NewError(
+				connect.CodeResourceExhausted,
+				"this account has all the rules it can take, remove one first",
+			)
+		}
+		if rule, err = q.CreateServiceAccountFederation(ctx, &db.CreateServiceAccountFederationParams{
+			ServiceAccountID: req.GetServiceAccountId(),
+			Issuer:           req.GetIssuer(),
+			Claims:           req.GetClaims(),
+		}); err != nil {
+			return err
+		}
+		audit.SetTarget(ctx, rule.ID)
+		audit.Set(ctx, "issuer", rule.Issuer)
+		audit.Set(ctx, "claims", rule.Claims)
+		return nil
+	}); err != nil {
 		return nil, err
 	}
-	rules, err := q.ListServiceAccountFederations(ctx, req.GetServiceAccountId())
-	if err != nil {
-		return nil, err
-	}
-	if len(rules) >= maxRulesPerAccount {
-		return nil, connect.NewError(
-			connect.CodeResourceExhausted,
-			"this account has all the rules it can take, remove one first",
-		)
-	}
-	rule, err := q.CreateServiceAccountFederation(ctx, &db.CreateServiceAccountFederationParams{
-		ServiceAccountID: req.GetServiceAccountId(),
-		Issuer:           req.GetIssuer(),
-		Claims:           req.GetClaims(),
-	})
-	if err != nil {
-		return nil, err
-	}
-	audit.SetTarget(ctx, rule.ID)
-	audit.Set(ctx, "issuer", rule.Issuer)
-	audit.Set(ctx, "claims", rule.Claims)
 	return &nokkuv1.AddServiceAccountFederationResponse{Federation: rule.ToProto()}, nil
 }
 
@@ -324,19 +335,20 @@ func (s *serviceAccountService) RemoveServiceAccountFederation(
 	ctx context.Context,
 	req *nokkuv1.RemoveServiceAccountFederationRequest,
 ) (*nokkuv1.RemoveServiceAccountFederationResponse, error) {
-	q := s.cfg.Conn.Tenant()
-	if err := checkCanManageServiceAccount(ctx, q, req.GetServiceAccountId()); err != nil {
+	if err := s.cfg.Audit.Tx(ctx, func(q *db.Queries) error {
+		if err := checkCanManageServiceAccount(ctx, q, req.GetServiceAccountId()); err != nil {
+			return err
+		}
+		n, err := q.DeleteServiceAccountFederation(ctx, &db.DeleteServiceAccountFederationParams{
+			ID:               req.GetId(),
+			ServiceAccountID: req.GetServiceAccountId(),
+		})
+		if err == nil && n == 0 {
+			return errNotFound
+		}
+		return err
+	}); err != nil {
 		return nil, err
-	}
-	n, err := q.DeleteServiceAccountFederation(ctx, &db.DeleteServiceAccountFederationParams{
-		ID:               req.GetId(),
-		ServiceAccountID: req.GetServiceAccountId(),
-	})
-	if err != nil {
-		return nil, err
-	}
-	if n == 0 {
-		return nil, errNotFound
 	}
 	return &nokkuv1.RemoveServiceAccountFederationResponse{}, nil
 }

@@ -14,7 +14,6 @@ import (
 	"net/url"
 	"strings"
 	"testing"
-	"time"
 
 	nokkuv1 "github.com/nokku-sh/nokku/gen/nokku/v1"
 
@@ -53,7 +52,7 @@ type scimList struct {
 
 func (e *testEnv) scim(t *testing.T, o org) *scimClient {
 	t.Helper()
-	_, token, err := e.svc.IssueToken(as(t.Context(), o.ws, o.owner), iam.TokenParams{
+	_, token, err := e.svc.IssueToken(as(t.Context(), o.ws, o.owner), e.conn.Tenant(), iam.TokenParams{
 		Kind: actor.KindSCIM, Method: iam.MethodSCIM, Label: "okta",
 	})
 	require.NoError(t, err)
@@ -396,8 +395,9 @@ func TestSCIMLinkIsNoCredential(t *testing.T) {
 	}))
 	assert.Len(t, creds, 1, "the link is listed as a sign-in method")
 
+	// SCIM moves no address, so without single sign-on only the person can.
 	_, _, err := e.svc.RequestEmailChange(ctx, u, "other@"+testDomain())
-	require.ErrorIs(t, err, iam.ErrManagedAccount)
+	require.NoError(t, err)
 
 	// A second account cannot take the same id.
 	other := scimUser("john.roe@"+testDomain(), "okta-7")
@@ -467,101 +467,40 @@ func TestSCIMGroupsStayInWorkspace(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, cb.do(http.MethodGet, "/Users/"+member.ID, nil, nil), "foreign user read")
 }
 
-// The IdP owns the address of its accounts. Entra sends a changed one and the
-// deactivation in one request.
-func TestSCIMRenamesTheLogin(t *testing.T) {
-	mail := newMailbox()
-	moved := make(chan [2]string, 4)
-	deps := mail.deps()
-	deps.SendEmailMoved = func(_ context.Context, _, email, newEmail string) error {
-		moved <- [2]string{email, newEmail}
-		return nil
-	}
-	e := newTestEnvWith(t, deps)
+// The token is one long-lived secret. If it moved an address, a thief would get the person's sign-in link.
+func TestSCIMNeverChangesAnAddress(t *testing.T) {
+	e := newTestEnv(t)
 	o := e.org(t)
 	c := e.scim(t, o)
-	first, second, third := "first@"+testDomain(), "second@"+testDomain(), "third@"+testDomain()
 	work := func(email string) map[string]any {
 		return map[string]any{"op": "Replace", "path": `emails[type eq "work"].value`, "value": email}
 	}
-	var created scimResource
-	require.Equal(t, http.StatusCreated, c.do(http.MethodPost, "/Users", scimUser(first, "entra-1"), &created))
-	path := "/Users/" + created.ID
-	ctx := anon(t.Context(), o.ws)
-	e.svc.RequestMagicLink(ctx, first)
-	oldLink := linkToken(t, mail.link(t))
-
-	// A second address, a removal or a bare userName are not the login.
-	home := []any{map[string]any{"value": "home@" + testDomain(), "type": "home"}}
-	for what, body := range map[string]map[string]any{
-		"another type by filter": patchOp("replace", `emails[type eq "home"].value`, "home@"+testDomain()),
-		"a negated filter":       patchOp("replace", `emails[type ne "work"].value`, "ne@"+testDomain()),
-		"an added second entry":  patchOp("add", "emails", home),
-		"a removed entry":        patchOp("remove", "emails", home),
-		"the userName":           patchOp("replace", "userName", "upn@"+testDomain()),
+	for _, role := range []nokkuv1.WorkspaceRole{
+		nokkuv1.WorkspaceRole_WORKSPACE_ROLE_MEMBER,
+		nokkuv1.WorkspaceRole_WORKSPACE_ROLE_EDITOR,
+		nokkuv1.WorkspaceRole_WORKSPACE_ROLE_ADMIN,
 	} {
-		c.do(http.MethodPatch, path, body, nil)
-		require.NotNil(t, e.userByEmail(t, o.ws, first), "%s renamed the login", what)
+		email, externalID := strings.ToLower(role.String())+"@"+testDomain(), role.String()
+		var created scimResource
+		require.Equal(t, http.StatusCreated, c.do(http.MethodPost, "/Users", scimUser(email, externalID), &created))
+		require.NoError(t, e.in(t, o.ws, func(q *db.Queries) error {
+			return q.UpdateUserRole(t.Context(), &db.UpdateUserRoleParams{ID: created.ID, Role: role})
+		}))
+		path := "/Users/" + created.ID
+
+		c.do(http.MethodPatch, path, patchOps(work("evil@"+testDomain())), nil)
+		require.NotNil(t, e.userByEmail(t, o.ws, email), "a patch moved the address of a %s", role)
+		c.do(http.MethodPut, path, scimUser("evil@"+testDomain(), externalID), nil)
+		require.NotNil(t, e.userByEmail(t, o.ws, email), "a replace moved the address of a %s", role)
+
+		// A provider sends the new address along with whatever else changed. The rest has to land.
+		off := map[string]any{"op": "Replace", "path": "active", "value": false}
+		var patched scimResource
+		require.Equal(t, http.StatusOK,
+			c.do(http.MethodPatch, path, patchOps(work("evil@"+testDomain()), off), &patched))
+		assert.False(t, patched.Active, "a new address kept a %s active", role)
+		assert.Equal(t, email, patched.UserName)
 	}
-
-	var patched scimResource
-	off := map[string]any{"op": "Replace", "path": "active", "value": false}
-	require.Equal(t, http.StatusOK, c.do(http.MethodPatch, path, patchOps(work(second), off), &patched))
-	assert.Equal(t, second, patched.UserName)
-	assert.False(t, patched.Active, "the deactivation did not land")
-	select {
-	case got := <-moved:
-		assert.Equal(t, [2]string{first, second}, got, "the old address gets the notice")
-	case <-time.After(2 * time.Second):
-		t.Fatal("the old address got no notice of the rename")
-	}
-	_, _, err := e.svc.ConsumeMagicLink(ctx, oldLink)
-	require.ErrorIs(t, err, iam.ErrInvalidToken, "a link mailed to the old address still signed in")
-
-	var replaced scimResource
-	require.Equal(t, http.StatusOK, c.do(http.MethodPut, path, scimUser(third, "entra-1"), &replaced))
-	assert.Equal(t, third, replaced.UserName)
-	assert.True(t, replaced.Active)
-
-	taken := e.user(t, o.ws, "taken@"+testDomain(), nokkuv1.WorkspaceRole_WORKSPACE_ROLE_MEMBER)
-	assert.Equal(
-		t,
-		http.StatusConflict,
-		c.do(http.MethodPatch, path, patchOps(work(taken.Email)), nil),
-		"a taken address",
-	)
-	require.NotNil(t, e.userByEmail(t, o.ws, third), "a refused rename changed the address")
-
-	// Not its to rename if never linked, a sign-in link would hand it over.
-	admin := e.user(t, o.ws, "admin@"+testDomain(), nokkuv1.WorkspaceRole_WORKSPACE_ROLE_ADMIN)
-	c.do(http.MethodPatch, "/Users/"+admin.ID, patchOps(work("evil@"+testDomain())), nil)
-	assert.NotNil(t, e.userByEmail(t, o.ws, admin.Email), "the IdP renamed an account it never linked")
-
-	// Linking by address does not make an account the IdP's, or the token would
-	// take over anyone by email.
-	member := e.user(t, o.ws, "member@"+testDomain(), nokkuv1.WorkspaceRole_WORKSPACE_ROLE_MEMBER)
-	require.Equal(t, http.StatusCreated, c.do(http.MethodPost, "/Users", scimUser(member.Email, "entra-2"), nil))
-	c.do(http.MethodPatch, "/Users/"+member.ID, patchOps(work("evil@"+testDomain())), nil)
-	assert.NotNil(t, e.userByEmail(t, o.ws, member.Email), "the IdP renamed an account it only linked")
-
-	// An IdP account someone made admin is renamed in Nokku only.
-	boss := "boss@" + testDomain()
-	var promoted scimResource
-	require.Equal(t, http.StatusCreated, c.do(http.MethodPost, "/Users", scimUser(boss, "entra-3"), &promoted))
-	require.NoError(t, e.in(t, o.ws, func(q *db.Queries) error {
-		return q.UpdateUserRole(t.Context(), &db.UpdateUserRoleParams{
-			ID: promoted.ID, Role: nokkuv1.WorkspaceRole_WORKSPACE_ROLE_ADMIN,
-		})
-	}))
-	rename := patchOps(work("evil@" + testDomain()))
-	assert.Equal(t, http.StatusConflict, c.do(http.MethodPatch, "/Users/"+promoted.ID, rename, nil))
-	assert.NotNil(t, e.userByEmail(t, o.ws, boss), "the IdP renamed an admin")
-
-	// Whoever renames the owner gets the owner's sign-in links, linked or not.
-	owner := "/Users/" + o.owner.ID
-	require.Equal(t, http.StatusOK, c.do(http.MethodPut, owner, scimUser(o.owner.Email, "entra-0"), nil))
-	c.do(http.MethodPatch, owner, patchOps(work("ceo@"+testDomain())), nil)
-	assert.NotNil(t, e.userByEmail(t, o.ws, o.owner.Email), "the IdP renamed the owner")
 }
 
 func TestSCIMPatchNameParts(t *testing.T) {

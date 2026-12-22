@@ -20,6 +20,7 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
+	nokkuv1 "github.com/nokku-sh/nokku/gen/nokku/v1"
 	"github.com/nokku-sh/nokku/internal/login"
 
 	"github.com/nokku-sh/nokku/daemon/internal/recording"
@@ -27,6 +28,8 @@ import (
 
 const (
 	maxClientEnv = 64
+	// Locale and terminal settings are short, but people pass their own data in LC_ variables.
+	maxClientEnvSize = 4096
 	// How long an interactive shell gets after the hangup before it is killed.
 	hangupGrace = 5 * time.Second
 	// A tenth of a shell's cap, so nightly dumps can't fill a workspace.
@@ -183,7 +186,23 @@ func (sess *session) handleCommand(req *ssh.Request) bool {
 	ev.Command = sess.rawCmd
 	ev.OriginalCommand = sess.originalCmd
 	sess.server.emit(ev)
+	if sess.rawCmd == "" {
+		sess.server.report(sess.st, nokkuv1.ConnectionEventKind_CONNECTION_EVENT_KIND_SHELL, "")
+	} else {
+		sess.reportCommand()
+	}
 	return true
+}
+
+func (sess *session) reportCommand() {
+	text := ""
+	if sess.server.access.Load().policy.CommandText {
+		text = sess.rawCmd
+		if sess.originalCmd != "" {
+			text = fmt.Sprintf("%s (forced, the client asked for: %s)", sess.rawCmd, sess.originalCmd)
+		}
+	}
+	sess.server.report(sess.st, nokkuv1.ConnectionEventKind_CONNECTION_EVENT_KIND_COMMAND, text)
 }
 
 func (sess *session) forceCommand() string {
@@ -194,7 +213,7 @@ func (sess *session) forceCommand() string {
 func (sess *session) setClientEnv(payload []byte) bool {
 	var e struct{ Name, Value string }
 	if sess.handled || len(sess.env) >= maxClientEnv || sess.forceCommand() != "" ||
-		ssh.Unmarshal(payload, &e) != nil || !allowedEnv(e.Name) {
+		ssh.Unmarshal(payload, &e) != nil || len(e.Name)+len(e.Value) > maxClientEnvSize || !allowedEnv(e.Name) {
 		return false
 	}
 	sess.setEnv(e.Name, e.Value)
@@ -233,6 +252,7 @@ func (sess *session) acceptSubsystem(req *ssh.Request) bool {
 		ev := sess.event(eventSubsystem)
 		ev.Command = r.Name
 		sess.server.emit(ev)
+		sess.server.report(sess.st, nokkuv1.ConnectionEventKind_CONNECTION_EVENT_KIND_FILE_TRANSFER, "")
 	}
 	return ok
 }
@@ -275,7 +295,7 @@ func (sess *session) ptyReq(req *ssh.Request) {
 	}
 	sess.ptmx, sess.tty = ptmx, tty
 	// A client without TERM sends an empty one, buildEnv then sets the default.
-	if r.Term != "" {
+	if r.Term != "" && len(r.Term) <= maxClientEnvSize {
 		sess.setEnv("TERM", r.Term)
 	}
 	sess.startRecorder(int(r.Width), int(r.Height))
@@ -574,6 +594,7 @@ func (sess *session) recordingDegraded(reason string) {
 	ev := sess.event(eventRecordingDegraded)
 	ev.Error = reason
 	sess.server.emit(ev)
+	sess.server.report(sess.st, nokkuv1.ConnectionEventKind_CONNECTION_EVENT_KIND_NOT_RECORDED, reason)
 }
 
 func (t recOut) Write(p []byte) (int, error) {

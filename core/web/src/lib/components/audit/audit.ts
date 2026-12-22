@@ -123,6 +123,13 @@ export const areas: Area[] = [
 		actions: [
 			'ConnectionOpen',
 			'ConnectionClose',
+			'ConnectionShell',
+			'ConnectionCommand',
+			'ConnectionFileTransfer',
+			'ConnectionForward',
+			'ConnectionRemoteForward',
+			'ConnectionRefused',
+			'ConnectionNotRecorded',
 			'ConnectionReportsDropped',
 			'CreateSession',
 			'RelayOpen',
@@ -227,7 +234,14 @@ const labels: Record<string, string> = {
 	// What a daemon reported from its server.
 	ConnectionOpen: 'Logged in to a server',
 	ConnectionClose: 'Left a server',
-	ConnectionReportsDropped: 'Login reports lost',
+	ConnectionShell: 'Opened a shell',
+	ConnectionCommand: 'Ran a command',
+	ConnectionFileTransfer: 'Started a file transfer',
+	ConnectionForward: 'Forwarded a port',
+	ConnectionRemoteForward: 'Opened a remote forward',
+	ConnectionRefused: 'Presented a certificate, refused',
+	ConnectionNotRecorded: 'Session not recorded',
+	ConnectionReportsDropped: 'Server reports lost',
 	GetRecording: 'Played a recording',
 	Grant: 'Granted access',
 	Revoke: 'Revoked access',
@@ -299,11 +313,6 @@ export function eventWhat(log: AuditEvent): string | undefined {
 	switch (log.action) {
 		case 'GrantExpired':
 			return on && (who ? `${on} for ${who}` : on);
-		case 'ConnectionOpen':
-		case 'ConnectionClose': {
-			const person = detail(log, 'subject');
-			return person && on ? `${person} as ${on}` : (on ?? server);
-		}
 		case 'ConnectionReportsDropped': {
 			const count = log.details?.['count'];
 			return typeof count === 'number' && name ? `${plural(count, 'event')} on ${name}` : name;
@@ -330,6 +339,12 @@ export function eventWhat(log: AuditEvent): string | undefined {
 			const role = detail(log, 'role');
 			return name && role ? `${name} to ${role}` : name;
 		}
+	}
+	if (log.action.startsWith('Connection')) {
+		const person = detail(log, 'subject');
+		const where = person && on ? `${person} as ${on}` : (on ?? server);
+		const what = detail(log, 'command') ?? detail(log, 'address') ?? detail(log, 'reason');
+		return what ? `${where}: ${what}` : where;
 	}
 	return name ?? on;
 }

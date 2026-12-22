@@ -49,27 +49,36 @@ type Event struct {
 	written bool
 }
 
-// Append pins the event's workspace for a job outside a request. A request may
-// only write into its own, which the row policy checks.
-func (s *Service) Append(ctx context.Context, event *Event) error {
-	if event == nil {
-		return nil
+// Insert is the one way into the audit log, all events go out in one round trip. Several need a transaction to be
+// stored all or none. An event that brings an id is stored once, however often it comes.
+func Insert(ctx context.Context, q *db.Queries, events ...*Event) error {
+	rows := make([]*db.InsertAuditLogsParams, len(events))
+	for i, e := range events {
+		row, err := auditRow(ctx, e)
+		if err != nil {
+			return err
+		}
+		rows[i] = row
 	}
-	if actor.WorkspaceIDFromContext(ctx) == "" && event.WorkspaceID != "" {
-		ctx = actor.WithWorkspace(ctx, actor.Workspace{ID: event.WorkspaceID})
-	}
-	return Insert(ctx, s.conn.Tenant(), event)
+	var failed error
+	q.InsertAuditLogs(ctx, rows).Exec(func(_ int, err error) {
+		if failed == nil {
+			failed = err
+		}
+	})
+	return failed
 }
 
-// Insert is the one way into the audit log. A caller with a transaction of its own passes its queries. An event
-// that brings an id is stored once, however often it comes.
-func Insert(ctx context.Context, q *db.Queries, event *Event) error {
+func auditRow(ctx context.Context, event *Event) (*db.InsertAuditLogsParams, error) {
 	if event.WorkspaceID == "" {
-		return errors.New("audit event without a workspace")
+		return nil, errors.New("audit event without a workspace")
+	}
+	if meta, ok := actor.RequestMetaFromContext(ctx); ok {
+		event.IP, event.UserAgent = meta.ClientIP(), meta.UserAgent()
 	}
 	details, err := json.Marshal(event.Details)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	details = dropNUL(details)
 	// marshal(nil) yields "null", the column wants an object.
@@ -80,7 +89,7 @@ func Insert(ctx context.Context, q *db.Queries, event *Event) error {
 	if event.ID != "" {
 		id = &event.ID
 	}
-	return q.InsertAuditLog(ctx, &db.InsertAuditLogParams{
+	return &db.InsertAuditLogsParams{
 		ID:          id,
 		WorkspaceID: event.WorkspaceID,
 		ActorID:     event.ActorID,
@@ -92,7 +101,7 @@ func Insert(ctx context.Context, q *db.Queries, event *Event) error {
 		Ip:          text(event.IP),
 		UserAgent:   text(event.UserAgent),
 		Details:     details,
-	})
+	}, nil
 }
 
 func (s *Service) List(ctx context.Context, p *db.ListAuditLogsParams) ([]*Event, int32, error) {

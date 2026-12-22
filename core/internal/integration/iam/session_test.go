@@ -39,6 +39,93 @@ func (e *testEnv) session(t *testing.T, ws actor.Workspace, u *db.User, kind act
 	return sess, token
 }
 
+func TestStillSignedIn(t *testing.T) {
+	e := newTestEnv(t)
+	o := e.org(t)
+	ctx := as(t.Context(), o.ws, o.owner)
+	device := func(key string) *string {
+		var d *db.KnownDevice
+		require.NoError(t, e.in(t, o.ws, func(q *db.Queries) (err error) {
+			d, err = q.AddKnownDevice(t.Context(), &db.AddKnownDeviceParams{
+				UserID: o.owner.ID, Key: key, ExpiresAt: time.Now().Add(time.Hour), Now: time.Now(),
+			})
+			return err
+		}))
+		return &d.ID
+	}
+	sessionOn := func(id *string) *db.AccessToken {
+		s, _ := e.session(t, o.ws, o.owner, actor.KindUser)
+		if id != nil {
+			require.NoError(t, e.in(t, o.ws, func(q *db.Queries) error {
+				return q.SetAccessTokenDevice(t.Context(), &db.SetAccessTokenDeviceParams{ID: s.ID, DeviceID: id})
+			}))
+		}
+		s.DeviceID = id
+		return s
+	}
+	drop := func(s *db.AccessToken) {
+		require.NoError(t, e.in(t, o.ws, func(q *db.Queries) error { return q.DeleteAccessToken(t.Context(), s.ID) }))
+	}
+	want := func(s *db.AccessToken, signedIn bool, why string) {
+		t.Helper()
+		got, err := e.svc.StillSignedIn(ctx, s)
+		require.NoError(t, err)
+		assert.Equal(t, signedIn, got, why)
+	}
+	laptop, phone := device("laptop"), device("phone")
+	first := sessionOn(laptop)
+	sessionOn(phone)
+	want(first, true, "signed in")
+
+	swapped := sessionOn(laptop)
+	want(first, true, "a new sign-in swapped the session of this browser")
+	drop(swapped)
+	want(first, false, "signed out here, the phone does not count")
+
+	unknown := sessionOn(nil)
+	want(unknown, true, "a browser without a device")
+	drop(unknown)
+	want(unknown, false, "signed out in a browser without a device")
+
+	expired, _, err := e.svc.IssueSignIn(anon(t.Context(), o.ws), o.owner, iam.TokenParams{
+		Kind: actor.KindUser, Method: iam.MethodPasskey, TTL: -time.Minute,
+	})
+	require.NoError(t, err)
+	want(expired, false, "an expired session")
+}
+
+// The browser holds one session cookie. A session it can't use any more kept its terminals open after a sign-out.
+func TestSignInReplacesTheBrowsersSession(t *testing.T) {
+	e := newTestEnv(t)
+	o := e.org(t)
+	first, _ := e.session(t, o.ws, o.owner, actor.KindUser)
+	second, _ := e.session(t, o.ws, o.owner, actor.KindUser)
+	other, _ := e.session(t, o.ws, o.owner, actor.KindUser)
+	var left []*db.AccessToken
+	require.NoError(t, e.in(t, o.ws, func(q *db.Queries) error {
+		laptop, err := q.AddKnownDevice(t.Context(), &db.AddKnownDeviceParams{
+			UserID: o.owner.ID, Key: "laptop", ExpiresAt: time.Now().Add(time.Hour), Now: time.Now(),
+		})
+		if err != nil {
+			return err
+		}
+		for _, s := range []*db.AccessToken{first, second} {
+			if err = q.SetAccessTokenDevice(t.Context(), &db.SetAccessTokenDeviceParams{
+				ID: s.ID, DeviceID: &laptop.ID,
+			}); err != nil {
+				return err
+			}
+		}
+		left, err = q.ListUserSessions(t.Context(), o.owner.ID)
+		return err
+	}))
+	ids := make([]string, len(left))
+	for i, s := range left {
+		ids[i] = s.ID
+	}
+	assert.ElementsMatch(t, []string{second.ID, other.ID}, ids)
+}
+
 func TestMiddlewareOnlyTrustsCookieSessions(t *testing.T) {
 	e := newTestEnv(t)
 	o := e.org(t)
@@ -328,14 +415,18 @@ func TestBrowserIsRememberedAndNeverSignsIn(t *testing.T) {
 	device := cookies[1]
 	wantMail(u, true, "the first sign-in of a browser is mailed")
 
+	first := e.sessionRows(t, o.ws, u.ID)
+	require.Len(t, first, 1)
+	require.NotNil(t, first[0].DeviceID, "a session is not tied to its browser")
+
 	header.Set("Cookie", device.Name+"="+device.Value)
 	assert.Len(t, signIn(u), 1, "a known browser got a new device cookie")
 	wantMail(u, false, "the same browser signing in again is not mailed")
 
 	sessions := e.sessionRows(t, o.ws, u.ID)
-	require.Len(t, sessions, 2)
-	require.NotNil(t, sessions[0].DeviceID, "a session is not tied to its browser")
-	assert.Equal(t, sessions[0].DeviceID, sessions[1].DeviceID, "one browser is two devices")
+	require.Len(t, sessions, 1, "the browser's last session is still there")
+	assert.NotEqual(t, first[0].ID, sessions[0].ID, "the new sign-in was dropped")
+	assert.Equal(t, first[0].DeviceID, sessions[0].DeviceID, "one browser is two devices")
 
 	// The cookie only names the device, it opens nothing.
 	for _, h := range []http.Header{
@@ -357,7 +448,7 @@ func TestBrowserIsRememberedAndNeverSignsIn(t *testing.T) {
 	assert.Len(t, signIn(u), 1, "another account signing in made the browser new")
 	assert.Len(t, signIn(other), 1, "the second account forgot the browser")
 
-	require.NoError(t, e.svc.DeleteOwnSession(as(t.Context(), o.ws, u), sessions[0].ID))
+	require.NoError(t, e.svc.DeleteOwnSession(as(t.Context(), o.ws, u), e.sessionRows(t, o.ws, u.ID)[0].ID))
 	cookies = signIn(u)
 	require.Len(t, cookies, 2, "a browser signed out is still known")
 	wantMail(u, true, "a browser signed out is mailed again")
@@ -365,7 +456,7 @@ func TestBrowserIsRememberedAndNeverSignsIn(t *testing.T) {
 
 	// Signing the account out everywhere forgets its devices too.
 	header.Set("Cookie", device.Name+"="+device.Value)
-	_, err := e.svc.RevokeUser(anon(t.Context(), o.ws), u.ID)
+	err := e.svc.RevokeUser(anon(t.Context(), o.ws), e.conn.Tenant(), u.ID)
 	require.NoError(t, err)
 	assert.Len(t, signIn(u), 2, "a forgotten browser is new again")
 }
@@ -423,7 +514,7 @@ func (e *testEnv) serviceAccount(t *testing.T, ws actor.Workspace) string {
 
 func (e *testEnv) key(t *testing.T, ws actor.Workspace, saID string) (*db.AccessToken, string) {
 	t.Helper()
-	tok, secret, err := e.svc.IssueToken(anon(t.Context(), ws), iam.TokenParams{
+	tok, secret, err := e.svc.IssueToken(anon(t.Context(), ws), e.conn.Tenant(), iam.TokenParams{
 		SubjectID: saID, Kind: actor.KindServiceAccount, Method: iam.MethodToken, Label: "deploy", TTL: time.Hour,
 	})
 	require.NoError(t, err)
@@ -451,7 +542,7 @@ func TestBadChecksumNeverReachesTheDatabase(t *testing.T) {
 func TestSCIMTokenIsNoConnectCredential(t *testing.T) {
 	e := newTestEnv(t)
 	o := e.org(t)
-	_, token, err := e.svc.IssueToken(as(t.Context(), o.ws, o.owner), iam.TokenParams{
+	_, token, err := e.svc.IssueToken(as(t.Context(), o.ws, o.owner), e.conn.Tenant(), iam.TokenParams{
 		Kind: actor.KindSCIM, Method: iam.MethodSCIM, Label: "okta",
 	})
 	require.NoError(t, err)

@@ -131,8 +131,7 @@ WHERE
   status = 1 -- pending
   AND created_at < NOW() - INTERVAL '7 days'
 RETURNING
-  id,
-  workspace_id;
+  id;
 
 -- name: ListApprovers :many
 -- Whoever may grant may answer a request, that is an editor and up.

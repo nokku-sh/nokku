@@ -23,7 +23,7 @@ func TestAccessReportListsEveryWayIn(t *testing.T) {
 		); err != nil {
 			return err
 		}
-		rows, err = q.ListAccessReport(t.Context())
+		rows, err = q.ListAccessReport(t.Context(), &db.ListAccessReportParams{MaxRows: 10})
 		return err
 	})
 
@@ -38,4 +38,32 @@ func TestAccessReportListsEveryWayIn(t *testing.T) {
 		require.False(t, r.Stale, "a certificate just now counts as stale")
 	}
 	require.Equal(t, map[string]bool{"": true, "team": true}, vias)
+}
+
+func TestAccessReportNarrows(t *testing.T) {
+	c := testConnection(t)
+	f := newStateFixture(t, c)
+	count := func(p db.ListAccessReportParams) (n int) {
+		t.Helper()
+		if p.MaxRows == 0 {
+			p.MaxRows = 10
+		}
+		asOwner(t, c, f, func(q *db.Queries) error {
+			rows, err := q.ListAccessReport(t.Context(), &p)
+			n = len(rows)
+			return err
+		})
+		return n
+	}
+	nobody := "00000000-0000-0000-0000-000000000001"
+	require.Equal(t, 2, count(db.ListAccessReportParams{SubjectID: &f.u}))
+	require.Equal(t, 1, count(db.ListAccessReportParams{SubjectID: &f.team}), "a team is the access it gives")
+	require.Zero(t, count(db.ListAccessReportParams{SubjectID: &nobody}))
+	require.Equal(t, 2, count(db.ListAccessReportParams{TargetID: &f.target}))
+	require.Zero(t, count(db.ListAccessReportParams{TargetID: &nobody}))
+	require.Equal(t, 2, count(db.ListAccessReportParams{Username: new("deploy")}))
+	require.Zero(t, count(db.ListAccessReportParams{Username: new("root")}))
+	require.Equal(t, 2, count(db.ListAccessReportParams{Tag: new("")}), "no tag is one of its own")
+	require.Zero(t, count(db.ListAccessReportParams{Tag: new("prod")}))
+	require.Equal(t, 1, count(db.ListAccessReportParams{MaxRows: 1}))
 }

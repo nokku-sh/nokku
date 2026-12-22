@@ -8,6 +8,9 @@ import (
 	"net/netip"
 	"strconv"
 	"sync"
+	"uuid"
+
+	nokkuv1 "github.com/nokku-sh/nokku/gen/nokku/v1"
 
 	"github.com/nokku-sh/nokku/daemon/internal/safe"
 
@@ -33,18 +36,22 @@ type connState struct {
 	user *account
 	// The certificate principal auth matched, reported with the recording.
 	principal string
+	id        string
+	relayed   bool
 	channels  chan struct{}
 
 	mu       sync.Mutex
 	forwards map[string]net.Listener
 }
 
-func newConnState(conn *ssh.ServerConn, limit int) *connState {
+func newConnState(conn *ssh.ServerConn, limit int, relayed bool) *connState {
 	sysUser, _ := conn.Permissions.ExtraData[accountKey].(*account)
 	return &connState{
 		conn:      conn,
 		user:      sysUser,
 		principal: conn.Permissions.Extensions["nokku-principal"],
+		id:        uuid.NewV7().String(),
+		relayed:   relayed,
 		channels:  make(chan struct{}, limit),
 		forwards:  make(map[string]net.Listener),
 	}
@@ -92,6 +99,7 @@ func (s *Server) serveDirectTCPIP(ctx context.Context, st *connState, newCh ssh.
 	ev := connEvent(st.conn, eventForward)
 	ev.Target = dest
 	s.emit(ev)
+	s.report(st, nokkuv1.ConnectionEventKind_CONNECTION_EVENT_KIND_FORWARD, dest)
 
 	ch, reqs, err := newCh.Accept()
 	if err != nil {
@@ -148,6 +156,7 @@ func (s *Server) tcpipForward(ctx context.Context, st *connState, payload []byte
 	ev := connEvent(st.conn, eventRemoteForward)
 	ev.Target = ln.Addr().String()
 	s.emit(ev)
+	s.report(st, nokkuv1.ConnectionEventKind_CONNECTION_EVENT_KIND_REMOTE_FORWARD, ev.Target)
 	go safe.Func("remote forward", func() { s.acceptForwarded(ctx, st, ln, f.BindAddr) })()
 	return true, ssh.Marshal(struct{ Port uint32 }{f.BindPort})
 }

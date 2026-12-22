@@ -67,7 +67,7 @@ func (s *userService) SetUserRole(
 		return nil, connect.NewError(connect.CodePermissionDenied, "role cannot be assigned by you")
 	}
 	audit.Set(ctx, "role", db.RoleLabel(req.GetRole()))
-	if err := s.cfg.Conn.TenantTx(ctx, func(q *db.Queries) error {
+	if err := s.cfg.Audit.Tx(ctx, func(q *db.Queries) error {
 		if err := checkCanManageUser(ctx, q, req.GetId()); err != nil {
 			return err
 		}
@@ -92,9 +92,6 @@ func (s *userService) DeactivateUser(
 	if err := s.setUserActive(ctx, req.GetId(), false); err != nil {
 		return nil, err
 	}
-	if _, err := s.cfg.IAM.RevokeUser(ctx, req.GetId()); err != nil {
-		return nil, err
-	}
 	return &nokkuv1.DeactivateUserResponse{}, nil
 }
 
@@ -115,15 +112,17 @@ func (s *userService) setUserActive(ctx context.Context, userID string, active b
 		action = "UserActivated"
 	}
 	audit.SetAction(ctx, action)
-	return s.cfg.Conn.TenantTx(ctx, func(q *db.Queries) error {
+	return s.cfg.Audit.Tx(ctx, func(q *db.Queries) error {
 		if err := checkCanManageUser(ctx, q, userID); err != nil {
 			return err
 		}
 		if err := auditName(ctx, q, "name", userID); err != nil {
 			return err
 		}
-		_, err := s.cfg.IAM.SetUserActive(ctx, q, userID, active)
-		return err
+		if _, err := s.cfg.IAM.SetUserActive(ctx, q, userID, active); err != nil || active {
+			return err
+		}
+		return s.cfg.IAM.RevokeUser(ctx, q, userID)
 	})
 }
 
@@ -132,7 +131,7 @@ func (s *userService) DeleteUser(
 	ctx context.Context,
 	req *nokkuv1.DeleteUserRequest,
 ) (*nokkuv1.DeleteUserResponse, error) {
-	if err := s.cfg.Conn.TenantTx(ctx, func(q *db.Queries) error {
+	if err := s.cfg.Audit.Tx(ctx, func(q *db.Queries) error {
 		if err := checkCanManageUser(ctx, q, req.GetId()); err != nil {
 			return err
 		}
@@ -151,15 +150,15 @@ func (s *userService) ClearUserIdentities(
 	ctx context.Context,
 	req *nokkuv1.ClearUserIdentitiesRequest,
 ) (*nokkuv1.ClearUserIdentitiesResponse, error) {
-	if err := s.cfg.Conn.TenantTx(ctx, func(q *db.Queries) error {
+	if err := s.cfg.Audit.Tx(ctx, func(q *db.Queries) error {
 		if err := checkCanManageUser(ctx, q, req.GetId()); err != nil {
 			return err
 		}
-		return q.DeleteUserOIDCIdentities(ctx, req.GetId())
+		if err := q.DeleteUserOIDCIdentities(ctx, req.GetId()); err != nil {
+			return err
+		}
+		return s.cfg.IAM.RevokeUser(ctx, q, req.GetId())
 	}); err != nil {
-		return nil, err
-	}
-	if _, err := s.cfg.IAM.RevokeUser(ctx, req.GetId()); err != nil {
 		return nil, err
 	}
 	return &nokkuv1.ClearUserIdentitiesResponse{}, nil
@@ -189,7 +188,7 @@ func (s *userService) TransferOwnership(
 		return nil, connect.NewError(connect.CodeInvalidArgument, "you are the owner already")
 	}
 	// With no new owner, the rollback gives the old one the role back.
-	if err := s.cfg.Conn.TenantTx(ctx, func(q *db.Queries) error {
+	if err := s.cfg.Audit.Tx(ctx, func(q *db.Queries) error {
 		ok, err := q.TransferOwnership(ctx, req.GetNewOwnerId())
 		if err != nil {
 			return err

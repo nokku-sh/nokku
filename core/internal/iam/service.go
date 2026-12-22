@@ -47,8 +47,8 @@ const (
 	actionCredentialAdded action = "CredentialAdded" //nolint:gosec // an audit action name, not a credential
 )
 
-// A marker lives three minutes, so this fits about 550 proofs a second.
-const dpopReplayEntries = 100_000
+// A marker lives three minutes, so this fits about 2,700 proofs a second. Full it takes about 100 MB.
+const dpopReplayEntries = 500_000
 
 type Method string
 
@@ -185,7 +185,7 @@ func (s *Service) credentialAdded(ctx context.Context, r *http.Request, u *db.Us
 	}()
 }
 
-// emailMoved warns the old address, a stolen SCIM token can move an account.
+// emailMoved warns the old address that a provider moved the account.
 func (s *Service) emailMoved(ctx context.Context, userID, oldEmail, newEmail string) {
 	if s.sendEmailMoved == nil {
 		return
@@ -200,9 +200,17 @@ func (s *Service) emailMoved(ctx context.Context, userID, oldEmail, newEmail str
 }
 
 func (s *Service) record(ctx context.Context, e event) {
-	if s.audit == nil {
-		return
+	if s.audit != nil {
+		s.audit.Record(ctx, e.audited())
 	}
+}
+
+// recordTx commits the event with the change it is about.
+func recordTx(ctx context.Context, q *db.Queries, e event) error {
+	return audit.RecordTx(ctx, q, e.audited())
+}
+
+func (e event) audited() *audit.Event {
 	details := map[string]any{}
 	if e.Method != "" {
 		details["method"] = string(e.Method)
@@ -210,14 +218,14 @@ func (s *Service) record(ctx context.Context, e event) {
 	if e.Detail != "" {
 		details["detail"] = e.Detail
 	}
-	s.audit.Record(ctx, &audit.Event{
+	return &audit.Event{
 		Action:    string(e.Action),
 		ActorID:   e.UserID,
 		ActorKind: string(e.Kind),
 		ActorName: e.Email,
 		OK:        e.Action != actionLoginDenied,
 		Details:   details,
-	})
+	}
 }
 
 func (s *Service) notifyNewDevice(ctx context.Context, u *db.User, deviceID, name, ip string) {

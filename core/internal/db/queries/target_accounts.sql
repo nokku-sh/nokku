@@ -233,21 +233,40 @@ SET
 WHERE
   grants.expires_at < EXCLUDED.expires_at;
 
--- name: ListWorkspacesWithExpiredGrants :many
-SELECT DISTINCT
+-- name: ListWorkspacesWithExpiredAccess :many
+SELECT
   workspace_id
 FROM
   grants
 WHERE
-  expires_at <= NOW();
+  expires_at <= NOW()
+UNION
+SELECT
+  workspace_id
+FROM
+  access_requests
+WHERE
+  status = 1 -- pending
+  AND created_at < NOW() - INTERVAL '7 days';
 
 -- name: DeleteExpiredGrants :many
--- One workspace at a time, the trigger notifies once per transaction and workspace.
+-- In batches, one grant for many servers ends everywhere at once.
+-- The outer check runs again after a wait for a lock, so a grant extended meanwhile stays.
 WITH
   gone AS (
     DELETE FROM grants g
     WHERE
-      g.workspace_id = @workspace_id
+      (g.account_id, g.subject_id) IN (
+        SELECT
+          e.account_id,
+          e.subject_id
+        FROM
+          grants e
+        WHERE
+          e.expires_at <= NOW()
+        LIMIT
+          @max_rows
+      )
       AND g.expires_at <= NOW()
     RETURNING
       g.account_id,
@@ -403,25 +422,36 @@ ORDER BY
   e.username;
 
 -- name: ListAccountSubjects :many
+-- LATERAL keeps this to index lookups per target. Grouping them all at once scans the whole fleet for every slice.
+-- DISTINCT, a daemon that just connected can be asked for twice.
 SELECT
-  e.target_id,
-  e.username,
-  array_agg(
-    DISTINCT e.subject_id
-    ORDER BY
-      e.subject_id
-  )::TEXT[] AS ids
+  t.target_id::UUID AS target_id,
+  a.username,
+  a.ids
 FROM
-  effective_access e
-WHERE
-  e.user_ok
-  AND e.daemon_ok
-GROUP BY
-  e.target_id,
-  e.username
+  (
+    SELECT DISTINCT
+      unnest(@target_ids::UUID[]) AS target_id
+  ) t
+  CROSS JOIN LATERAL (
+    SELECT
+      e.username,
+      array_agg(
+        DISTINCT e.subject_id
+        ORDER BY
+          e.subject_id
+      )::TEXT[] AS ids
+    FROM
+      effective_access e
+    WHERE
+      e.target_id = t.target_id
+      AND e.user_ok
+      AND e.daemon_ok
+    GROUP BY
+      e.username
+  ) a
 ORDER BY
-  e.target_id,
-  e.username;
+  a.username;
 
 -- name: DeleteTargetAccount :exec
 DELETE FROM target_accounts

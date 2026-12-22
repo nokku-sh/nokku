@@ -59,7 +59,7 @@ Something not working? Run `nk doctor`. It checks the core, your key and your SS
 | `nk login`   | `--ci <service account>` to sign in a CI job with its platform's token, `--security-key` to keep the key on a FIDO2 security key, kept for later runs, `--security-key=false` to go back to the key on this machine, `--headless` to type a code on another device |
 | `nk ls`      | `--json` for machine-readable output, with the `host` ssh knows each server by                                                                                                                                                                                     |
 | `nk doctor`  | `--fix` to repair permissions and regenerate files, `--json` for output                                                                                                                                                                                            |
-| `nk sync`    | `--name`, `--grant`, `--tag`, `--port`, `--dry-run`, `--accept-host-key`, `--stale`, `--json`                                                                                                                                                                                 |
+| `nk sync`    | `--name`, `--grant`, `--tag`, `--port`, `--dry-run`, `--accept-host-key`, `--stale`, `--yes`, `--json`                                                                                                                                                                                 |
 | `nk request` | `--reason` (required), `--for` from `15m` to `168h`, default `1h`, `--no-wait` to return at once                                                                                                                                                                   |
 | `nk rm`      | `--port`, `--keep-host` to leave the server untouched, `--accept-host-key`                                                                                                                                                                                         |
 
@@ -180,7 +180,7 @@ nk rm web                   # undo it and delete the target
 - It writes the workspace's CA key to `/etc/ssh/nokku_ca.pub`, and an sshd drop-in, `/etc/ssh/sshd_config.d/60-nokku.conf`, with one fixed rule: let in a certificate Nokku signed for this server and the account asked for.
 - It checks the result with `sshd -t` and rolls every file back if sshd rejects it, or if the run breaks off halfway.
 
-**Access changes need no new sync.** A new grant works at once. A revoke stops new logins within an hour, because certificates for these servers last an hour at most. An open session stays until it ends, and these servers have no recording and no relay. **After a CA rollover, run `nk sync --stale`** right away. It refreshes every server that still has the old key and names the ones it could not reach.
+**Access changes need no new sync.** A new grant works at once. A revoke stops new logins within an hour, because certificates for these servers last an hour at most. An open session stays until it ends, and these servers have no recording and no relay. **After a CA rollover, run `nk sync --stale`** right away. It lists every server that still has the old key, with its address and who added it, and asks before it touches any. Read that list: `nk` logs in to each address as root, and any editor can add a server or change one's address. It then names the servers it could not reach. In a script, pass `--yes` to skip the question.
 
 **Keys in home directories outlive a revoke.** The server's `sshd` still reads `~/.ssh/authorized_keys`, so someone granted an account can add a key there and keep access after a revoke. `nk sync` warns while it does. It logs in with your own root key, so move keys to a root-owned file instead of turning them off. [The daemon's SECURITY.md](../daemon/SECURITY.md#your-own-sshd) shows how.
 
@@ -265,7 +265,7 @@ Local state lives under `~/.config/nk/` on every OS. On Windows the agent listen
 <details>
 <summary><b>How access stays current</b></summary>
 
-- Every `nk ls` refreshes what you can reach. An SSH connection to a name under `.nk` refreshes it too, when the last sync is over ten seconds old, and before `ssh` looks the name up. So a server you were just given works on the first `ssh`. Within those seconds the first try says it knows no such server and reads your access again, and the second one connects.
+- Every `nk ls` refreshes what you can reach. An SSH connection to a name under `.nk` refreshes it too, when the last sync is over ten seconds old, and before `ssh` looks the name up. So a server you were just given works on the first `ssh`. Within those seconds, or 30 seconds after a refresh that failed, `ssh` does not know a new server yet. Run `nk ls`, or wait a moment and try again.
 - A revoke applies at once on servers with the daemon, because the server enforces it. On a server set up with `nk sync` it lands within an hour.
 - When the core is unreachable, `nk` fails fast and works from cached data and the certificates you still hold.
 - Direct addresses are tried in parallel, and the Nokku relay joins a moment later, so an unreachable private address barely slows a connection down.

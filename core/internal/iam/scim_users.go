@@ -1,7 +1,6 @@
 package iam
 
 // The primary emails entry wins over userName, some IdPs put a username there.
-// The IdP owns the address of accounts it made, but never an admin's.
 
 import (
 	"context"
@@ -10,15 +9,12 @@ import (
 	"strings"
 	"uuid"
 
-	nokkuv1 "github.com/nokku-sh/nokku/gen/nokku/v1"
-
 	scim "github.com/elimity-com/scim"
 	scimerrors "github.com/elimity-com/scim/errors"
 	scimfilter "github.com/elimity-com/scim/filter"
 	"github.com/elimity-com/scim/optional"
 	filter "github.com/scim2/filter-parser/v2"
 
-	"github.com/nokku-sh/nokku/core/internal/actor"
 	"github.com/nokku-sh/nokku/core/internal/db"
 )
 
@@ -83,7 +79,7 @@ func (h scimUserHandler) Replace(r *http.Request, id string, attrs scim.Resource
 	if a, ok := attrs["active"].(bool); ok {
 		active = &a
 	}
-	return h.apply(r.Context(), u, scimEmail(attrs), name, active, scimAttrString(attrs["externalId"]))
+	return h.apply(r.Context(), u, name, active, scimAttrString(attrs["externalId"]))
 }
 
 func (h scimUserHandler) Delete(r *http.Request, id string) error {
@@ -101,18 +97,12 @@ func (h scimUserHandler) Patch(r *http.Request, id string, operations []scim.Pat
 	}
 	var name *string
 	var active *bool
-	email, externalID := "", ""
+	externalID := ""
 	changed := false
 	// Entra sends the name one part per operation.
 	nameParts := map[string]any{}
-	err = eachScimOp(operations, func(opName, attr string, expr filter.Expression, value any) error {
+	err = eachScimOp(operations, func(opName, attr string, _ filter.Expression, value any) error {
 		switch attr {
-		case "emails":
-			// userName is skipped, a non-address would rename the login back.
-			if s := scimPatchedLogin(opName, expr, value); s != "" {
-				email = s
-				changed = true
-			}
 		case "active":
 			// Remove resets to the attribute default (RFC 7644 3.5.2.2).
 			active = new(opName != "remove" && scimAttrBool(value, true))
@@ -145,7 +135,7 @@ func (h scimUserHandler) Patch(r *http.Request, id string, operations []scim.Pat
 		// RFC 7644 3.5.2 wants no content, which an empty resource renders.
 		return scim.Resource{}, nil
 	}
-	return h.apply(r.Context(), u, email, name, active, externalID)
+	return h.apply(r.Context(), u, name, active, externalID)
 }
 
 // user answers 404 for anything the workspace does not hold.
@@ -163,10 +153,10 @@ func (h scimUserHandler) user(ctx context.Context, id string) (*db.User, error) 
 	return rows[0], nil
 }
 
+// apply never touches the address. A stolen token could point it at another inbox and sign in as the person.
 func (h scimUserHandler) apply(
 	ctx context.Context,
 	before *db.User,
-	email string,
 	name *string,
 	active *bool,
 	externalID string,
@@ -177,35 +167,18 @@ func (h scimUserHandler) apply(
 		}
 	}
 	id := before.ID
-	// Only an account SCIM created and still links is renamed. Linking one by
-	// its address hands over no sign-in links.
-	rename := email != "" && email != before.Email && before.ScimManaged && before.ScimExternalID != nil
 	err := h.svc.conn.TenantTx(ctx, func(q *db.Queries) error {
-		if rename || (active != nil && !*active) {
-			if err := keepOwner(ctx, q, id); err != nil {
-				return err
-			}
-		}
-		if rename && before.Role >= nokkuv1.WorkspaceRole_WORKSPACE_ROLE_ADMIN {
-			return scimerrors.ScimError{
-				Status: http.StatusConflict,
-				Detail: "the address of an admin is changed in Nokku, not by the identity provider",
-			}
-		}
 		// First, a reactivation locks the workspace row, and every path takes
 		// that before a user row.
 		if active != nil {
-			if _, err := h.svc.scimSetActive(ctx, q, id, *active); err != nil {
+			after, err := h.svc.scimSetActive(ctx, q, id, *active)
+			if err != nil {
 				return err
 			}
-		}
-		if rename {
-			if _, err := q.SetUserEmail(ctx, &db.SetUserEmailParams{ID: id, Email: email}); err != nil {
-				return mapUserError(err)
-			}
-			// A link mailed to the old address must not outlive it.
-			if err := q.DeleteAllUserTokens(ctx, id); err != nil {
-				return err
+			if after.Active != before.Active {
+				if err := recordActive(ctx, q, after); err != nil {
+					return err
+				}
 			}
 		}
 		if name != nil {
@@ -218,23 +191,9 @@ func (h scimUserHandler) apply(
 	if err != nil {
 		return scim.Resource{}, scimUserError(err)
 	}
-	if active != nil && !*active {
-		if _, err := h.svc.revokeSubject(ctx, id); err != nil {
-			return scim.Resource{}, err
-		}
-	}
 	u, err := h.user(ctx, id)
 	if err != nil {
 		return scim.Resource{}, err
-	}
-	if u.Active != before.Active {
-		h.svc.recordActive(ctx, u)
-	}
-	if rename {
-		h.svc.record(ctx, event{
-			Action: actionEmailChanged, Kind: actor.KindUser, Method: MethodSCIM, UserID: u.ID, Email: u.Email,
-		})
-		h.svc.emailMoved(ctx, u.ID, before.Email, u.Email)
 	}
 	return userResource(u), nil
 }
@@ -279,40 +238,6 @@ func scimEmail(attrs scim.ResourceAttributes) string {
 	for _, v := range []any{attrs["emails"], attrs["userName"]} {
 		if email := NormalizeEmail(scimEmailValue(v)); strings.Contains(email, "@") {
 			return email
-		}
-	}
-	return ""
-}
-
-// scimPatchedLogin is "" for a removal or a second address.
-func scimPatchedLogin(opName string, expr filter.Expression, value any) string {
-	if opName == "remove" {
-		return ""
-	}
-	// A path filter names one entry, ours is type "work" or primary.
-	byFilter := expr != nil
-	if byFilter {
-		ae, ok := expr.(*filter.AttributeExpression)
-		if !ok || ae.Operator != filter.EQ {
-			return ""
-		}
-		attr := ae.AttributePath.AttributeName
-		if (!strings.EqualFold(attr, "type") || ae.CompareValue != "work") &&
-			(!strings.EqualFold(attr, "primary") || ae.CompareValue != true) {
-			return ""
-		}
-	}
-	entries, ok := value.([]any)
-	if !ok {
-		entries = []any{value}
-	}
-	for _, e := range entries {
-		m, _ := e.(map[string]any)
-		if !byFilter && !scimAttrBool(m["primary"], false) && m["type"] != "work" {
-			continue
-		}
-		if s := NormalizeEmail(scimAttrString(m["value"])); strings.Contains(s, "@") {
-			return s
 		}
 	}
 	return ""

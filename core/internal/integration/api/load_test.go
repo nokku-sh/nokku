@@ -280,7 +280,7 @@ func TestLoadFanOut(t *testing.T) {
 	fleet.syncs.Store(0)
 	before = commits()
 	revoked := time.Now()
-	revokeAccount(t, accounts, first.target, "deploy", nokkuv1.SubjectKind_SUBJECT_KIND_USER, person.ID)
+	revokeAccount(t, accounts, first.target, "deploy", person.ID)
 	require.Eventually(t, func() bool { return !first.lets(principal) }, 5*time.Minute, time.Millisecond,
 		"the revoke never reached its server")
 	landed := time.Since(revoked)

@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sync"
 	"testing"
@@ -13,10 +14,20 @@ import (
 
 	nokkuv1 "github.com/nokku-sh/nokku/gen/nokku/v1"
 
+	"github.com/nokku-sh/nokku/core/internal/actor"
 	"github.com/nokku-sh/nokku/core/internal/db"
 )
 
 type stubConn struct{}
+
+// passConn answers for every slice with err, and notes whose slice it was. No daemon exists in it.
+type passConn struct {
+	stubConn
+
+	turns  []string
+	err    error
+	during func()
+}
 
 func (stubConn) SysTx(context.Context, func(*db.Queries) error) error {
 	return nil
@@ -492,12 +503,122 @@ func TestADaemonThatIsGoneLosesItsStream(t *testing.T) {
 		c.heartbeat([]byte("what it held"))
 
 		// The stub database knows no daemon, so this one reads as deleted.
-		require.NoError(t, p.reconcile(t.Context(), "w1"))
+		require.NoError(t, p.reconcile(t.Context(), "w1", []*daemonConn{c}))
 		require.Len(t, c.state, 1, "the daemon was not told")
 		require.NoError(t, c.ctx.Err(), "cut before an honest daemon could sync")
 
 		time.Sleep(dropGrace + time.Second)
 		synctest.Wait()
 		require.Error(t, c.ctx.Err(), "a daemon that is gone kept its stream")
+	})
+}
+
+func (c *passConn) TenantTx(ctx context.Context, _ func(*db.Queries) error) error {
+	c.turns = append(c.turns, actor.WorkspaceIDFromContext(ctx))
+	if c.during != nil {
+		c.during()
+	}
+	return c.err
+}
+
+func fleetOf(t *testing.T, p *Pool, workspaceID string, n int) []*daemonConn {
+	t.Helper()
+	conns := make([]*daemonConn, n)
+	for i := range conns {
+		conns[i] = p.registerDaemon(t.Context(), fmt.Sprintf("%s-%d", workspaceID, i), workspaceID)
+	}
+	return conns
+}
+
+func TestAHugeWorkspaceTakesTurns(t *testing.T) {
+	conn := &passConn{}
+	p := newPool(conn, nil)
+	fleetOf(t, p, "huge", 2*sliceSize+1)
+	fleetOf(t, p, "small", 1)
+	p.mark("huge")
+	p.mark("small")
+
+	assert.Zero(t, p.round(t.Context()), "the rest of the huge one is due at once")
+	assert.ElementsMatch(t, []string{"huge", "small"}, conn.turns, "one slice each")
+	assert.Zero(t, p.round(t.Context()))
+	assert.Positive(t, p.round(t.Context()))
+	assert.Equal(t, []string{"huge", "huge"}, conn.turns[2:])
+}
+
+// The daemons looked at before the change need another look, the rest sees it anyway.
+func TestAChangeDuringAPassReachesEveryDaemon(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		conn := &passConn{}
+		p := newPool(conn, nil)
+		conns := fleetOf(t, p, "w1", 3*sliceSize)
+		p.mark("w1")
+		p.round(t.Context())
+		joined := p.registerDaemon(t.Context(), "joined", "w1")
+		p.join(joined)
+		p.round(t.Context())
+
+		p.mark("w1")
+		conns = append(conns, joined)
+		for _, c := range conns {
+			c.wanted = nil
+		}
+		for range 4 {
+			p.round(t.Context())
+		}
+		for _, c := range conns {
+			require.NotNil(t, c.wanted, "%s was not looked at after the change", c.daemonID)
+		}
+		time.Sleep(mergeWindow)
+		p.round(t.Context())
+		assert.Len(t, conn.turns, 2+4, "a pass ran for nothing")
+	})
+}
+
+func TestAJoinCostsNoPass(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		conn := &passConn{}
+		p := newPool(conn, nil)
+		conns := fleetOf(t, p, "w1", 2*sliceSize)
+		p.join(conns[0])
+		p.round(t.Context())
+		assert.NotNil(t, conns[0].wanted, "the daemon that joined was not looked at")
+		assert.Nil(t, conns[1].wanted, "another daemon was looked at")
+		time.Sleep(mergeWindow)
+		p.round(t.Context())
+		assert.Len(t, conn.turns, 1)
+
+		// One that joins while a pass runs does not wait for its end.
+		p.mark("w1")
+		p.round(t.Context())
+		late := p.registerDaemon(t.Context(), "late", "w1")
+		conn.during = func() { p.join(conns[1]) }
+		p.join(late)
+		p.round(t.Context())
+		assert.NotNil(t, late.wanted)
+		assert.Equal(t, []*daemonConn{conns[1]}, p.passes["w1"].joined, "one that joined during the slice was lost")
+	})
+}
+
+// A slice that failed says nothing about its daemons. It must not read as if they were deleted.
+func TestAFailedSliceIsTriedAgain(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		conn := &passConn{err: errors.New("the database is away")}
+		p := newPool(conn, nil)
+		c := fleetOf(t, p, "w1", 1)[0]
+		p.mark("w1")
+
+		assert.Equal(t, time.Second, p.round(t.Context()))
+		p.mark("w1")
+		p.round(t.Context())
+		require.Len(t, conn.turns, 1, "tried again without a wait")
+		time.Sleep(time.Second)
+		assert.Equal(t, 2*time.Second, p.round(t.Context()), "the wait does not grow")
+		time.Sleep(2 * dropGrace)
+		require.NoError(t, c.ctx.Err(), "a failed slice cut a daemon off")
+		assert.Nil(t, c.wanted)
+
+		conn.err = nil
+		p.round(t.Context())
+		assert.NotNil(t, c.wanted, "the failed slice was dropped")
 	})
 }

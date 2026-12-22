@@ -446,7 +446,7 @@ func TestTCPIPForwardAfterClose(t *testing.T) {
 	conn := &ssh.ServerConn{Permissions: &ssh.Permissions{
 		Extensions: map[string]string{"permit-port-forwarding": ""},
 	}}
-	st := newConnState(conn, 1)
+	st := newConnState(conn, 1, false)
 	st.close()
 	ok, _ := srv.tcpipForward(t.Context(), st, ssh.Marshal(tcpipForwardData{BindAddr: "127.0.0.1", BindPort: 0}))
 	assert.False(t, ok)

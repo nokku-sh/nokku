@@ -284,6 +284,38 @@ func (q *Queries) GetAccessToken(ctx context.Context, tokenHash crypto.HashedTok
 	return &i, err
 }
 
+const hasBrowserSession = `-- name: HasBrowserSession :one
+SELECT
+  EXISTS (
+    SELECT
+      1
+    FROM
+      access_tokens
+    WHERE
+      subject_id = $1::UUID
+      AND kind = 'user'
+      AND (
+        id = $2
+        OR device_id = $3::UUID
+      )
+      AND expires_at > NOW()
+  )
+`
+
+type HasBrowserSessionParams struct {
+	UserID   string  `json:"userId"`
+	ID       string  `json:"id"`
+	DeviceID *string `json:"deviceId"`
+}
+
+// A new sign-in replaces the session, the browser stays the same.
+func (q *Queries) HasBrowserSession(ctx context.Context, arg *HasBrowserSessionParams) (bool, error) {
+	row := q.db.QueryRow(ctx, hasBrowserSession, arg.UserID, arg.ID, arg.DeviceID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const listSCIMTokens = `-- name: ListSCIMTokens :many
 SELECT
   id, token_hash, workspace_id, kind, user_id, service_account_id, daemon_id, subject_id, method, dpop_thumbprint, ssh_key, label, ip, user_agent, device_id, expires_at, last_seen_at, created_at
@@ -435,11 +467,27 @@ func (q *Queries) ListUserSessions(ctx context.Context, userID string) ([]*Acces
 }
 
 const setAccessTokenDevice = `-- name: SetAccessTokenDevice :exec
+WITH
+  replaced AS (
+    DELETE FROM access_tokens old
+    WHERE
+      old.subject_id = (
+        SELECT
+          signed_in.subject_id
+        FROM
+          access_tokens signed_in
+        WHERE
+          signed_in.id = $2
+      )
+      AND old.device_id = $1
+      AND old.kind = 'user'
+      AND old.id <> $2
+  )
 UPDATE access_tokens
 SET
   device_id = $1
 WHERE
-  id = $2
+  access_tokens.id = $2
 `
 
 type SetAccessTokenDeviceParams struct {
@@ -447,6 +495,7 @@ type SetAccessTokenDeviceParams struct {
 	ID       string  `json:"id"`
 }
 
+// A new sign-in overwrites the cookie, so nobody can use the browser's last session again.
 func (q *Queries) SetAccessTokenDevice(ctx context.Context, arg *SetAccessTokenDeviceParams) error {
 	_, err := q.db.Exec(ctx, setAccessTokenDevice, arg.DeviceID, arg.ID)
 	return err
