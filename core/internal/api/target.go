@@ -367,6 +367,7 @@ func (s *targetService) ListTargets(
 		for _, r := range rows {
 			target := r.Target.ToProto()
 			target.Accounts = accounts[r.Target.ID]
+			target.CreatedByName = &r.CreatedByName
 			targets = append(targets, target)
 		}
 		return withDaemons(ctx, q, s.cfg.Pool, targets)

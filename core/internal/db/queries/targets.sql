@@ -42,10 +42,13 @@ FOR UPDATE;
 -- name: ListTargets :many
 SELECT
   sqlc.embed(t),
+  COALESCE(u.email, 'service account ' || sa.name, '')::TEXT AS created_by_name,
   COUNT(*) OVER ()::INTEGER AS total_count
 FROM
   targets t
   LEFT JOIN daemons d ON d.target_id = t.id
+  LEFT JOIN users u ON u.id = t.created_by
+  LEFT JOIN service_accounts sa ON sa.id = t.created_by
 WHERE
   (
     sqlc.narg('query')::TEXT IS NULL

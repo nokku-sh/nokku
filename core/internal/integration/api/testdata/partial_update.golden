@@ -287,7 +287,7 @@ TeamService.UpdateTeam sets nothing: created_at kept
 TeamService.UpdateTeam sets nothing: updated_at changed
 TeamService.UpdateTeam sets nothing: scim_managed kept
 TeamService.UpdateTeam sets nothing: scim_adoptable kept
-TargetService.UpdateTarget baseline: empty [metadata daemon.id daemon.name daemon.online daemon.accepted daemon.config.record_sessions daemon.config.allow_forwarding daemon.config.allow_agent_forwarding daemon.config.gateway_ports daemon.config.ephemeral daemon.config.kill_on_revoke daemon.version daemon.updated_at daemon.created_at daemon.last_seen_at daemon.behind_since manual_sync_at]
+TargetService.UpdateTarget baseline: empty [metadata daemon.id daemon.name daemon.online daemon.accepted daemon.config.record_sessions daemon.config.allow_forwarding daemon.config.allow_agent_forwarding daemon.config.gateway_ports daemon.config.ephemeral daemon.config.kill_on_revoke daemon.version daemon.updated_at daemon.created_at daemon.last_seen_at daemon.behind_since manual_sync_at created_by_name]
 TargetService.UpdateTarget sets name: name changed
 TargetService.UpdateTarget sets name: description kept
 TargetService.UpdateTarget sets name: host_public_key kept
@@ -314,6 +314,7 @@ TargetService.UpdateTarget sets name: created_by kept
 TargetService.UpdateTarget sets name: created_at kept
 TargetService.UpdateTarget sets name: updated_at changed
 TargetService.UpdateTarget sets name: manual_sync_at kept
+TargetService.UpdateTarget sets name: created_by_name kept
 TargetService.UpdateTarget sets description: name kept
 TargetService.UpdateTarget sets description: description changed
 TargetService.UpdateTarget sets description: host_public_key kept
@@ -340,6 +341,7 @@ TargetService.UpdateTarget sets description: created_by kept
 TargetService.UpdateTarget sets description: created_at kept
 TargetService.UpdateTarget sets description: updated_at changed
 TargetService.UpdateTarget sets description: manual_sync_at kept
+TargetService.UpdateTarget sets description: created_by_name kept
 TargetService.UpdateTarget sets endpoints: name kept
 TargetService.UpdateTarget sets endpoints: description kept
 TargetService.UpdateTarget sets endpoints: host_public_key kept
@@ -366,6 +368,7 @@ TargetService.UpdateTarget sets endpoints: created_by kept
 TargetService.UpdateTarget sets endpoints: created_at kept
 TargetService.UpdateTarget sets endpoints: updated_at changed
 TargetService.UpdateTarget sets endpoints: manual_sync_at kept
+TargetService.UpdateTarget sets endpoints: created_by_name kept
 TargetService.UpdateTarget sets tags: name kept
 TargetService.UpdateTarget sets tags: description kept
 TargetService.UpdateTarget sets tags: host_public_key kept
@@ -392,6 +395,7 @@ TargetService.UpdateTarget sets tags: created_by kept
 TargetService.UpdateTarget sets tags: created_at kept
 TargetService.UpdateTarget sets tags: updated_at changed
 TargetService.UpdateTarget sets tags: manual_sync_at kept
+TargetService.UpdateTarget sets tags: created_by_name kept
 TargetService.UpdateTarget sets tags to none: name kept
 TargetService.UpdateTarget sets tags to none: description kept
 TargetService.UpdateTarget sets tags to none: host_public_key kept
@@ -418,6 +422,7 @@ TargetService.UpdateTarget sets tags to none: created_by kept
 TargetService.UpdateTarget sets tags to none: created_at kept
 TargetService.UpdateTarget sets tags to none: updated_at changed
 TargetService.UpdateTarget sets tags to none: manual_sync_at kept
+TargetService.UpdateTarget sets tags to none: created_by_name kept
 TargetService.UpdateTarget sets endpoints to none: name kept
 TargetService.UpdateTarget sets endpoints to none: description kept
 TargetService.UpdateTarget sets endpoints to none: host_public_key kept
@@ -444,6 +449,7 @@ TargetService.UpdateTarget sets endpoints to none: created_by kept
 TargetService.UpdateTarget sets endpoints to none: created_at kept
 TargetService.UpdateTarget sets endpoints to none: updated_at changed
 TargetService.UpdateTarget sets endpoints to none: manual_sync_at kept
+TargetService.UpdateTarget sets endpoints to none: created_by_name kept
 TargetService.UpdateTarget sets nothing: name kept
 TargetService.UpdateTarget sets nothing: description kept
 TargetService.UpdateTarget sets nothing: host_public_key kept
@@ -470,6 +476,7 @@ TargetService.UpdateTarget sets nothing: created_by kept
 TargetService.UpdateTarget sets nothing: created_at kept
 TargetService.UpdateTarget sets nothing: updated_at changed
 TargetService.UpdateTarget sets nothing: manual_sync_at kept
+TargetService.UpdateTarget sets nothing: created_by_name kept
 AuditStreamService.UpdateAuditStream baseline: empty []
 AuditStreamService.UpdateAuditStream sets url: error invalid_argument "enter the secret again when the URL changes"
 AuditStreamService.UpdateAuditStream sets url: kind kept

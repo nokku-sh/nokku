@@ -49,7 +49,7 @@ WHERE
   token_hash = @token_hash;
 
 -- name: HasBrowserSession :one
--- A step-up replaces the session, the browser stays the same.
+-- A new sign-in replaces the session, the browser stays the same.
 SELECT
   EXISTS (
     SELECT
@@ -74,27 +74,33 @@ WHERE
   id = @id;
 
 -- name: SetAccessTokenDevice :exec
+-- A new sign-in overwrites the cookie, so nobody can use the browser's last session again.
+WITH
+  replaced AS (
+    DELETE FROM access_tokens old
+    WHERE
+      old.subject_id = (
+        SELECT
+          signed_in.subject_id
+        FROM
+          access_tokens signed_in
+        WHERE
+          signed_in.id = @id
+      )
+      AND old.device_id = @device_id
+      AND old.kind = 'user'
+      AND old.id <> @id
+  )
 UPDATE access_tokens
 SET
   device_id = @device_id
 WHERE
-  id = @id;
+  access_tokens.id = @id;
 
 -- name: DeleteAccessToken :exec
 DELETE FROM access_tokens
 WHERE
   id = @id;
-
--- name: DeleteBrowserSessions :exec
--- A second sign-in in the same browser leaves the first session behind.
-DELETE FROM access_tokens
-WHERE
-  id = @id
-  OR (
-    subject_id = @user_id::UUID
-    AND kind = 'user'
-    AND device_id = sqlc.narg('device_id')::UUID
-  );
 
 -- name: DeleteSubjectTokens :execrows
 -- Drops a pending nk login too, or an old approval still becomes a token.

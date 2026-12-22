@@ -127,6 +127,8 @@ message Target {
   google.protobuf.Timestamp created_at = 11;
   google.protobuf.Timestamp updated_at = 12;
   google.protobuf.Timestamp manual_sync_at = 13;
+  // A person's email, or "service account" and its name. Only ListTargets sets it, and not for a deleted one.
+  string created_by_name = 14;
 }
 
 // TargetAccess is what one subject may log in as on a target.

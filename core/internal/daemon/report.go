@@ -151,11 +151,8 @@ func (p *Pool) storeReport(ctx context.Context, daemon *db.GetDaemonRow, report 
 			if name := named[e.Target]; name != "" {
 				e.Details["subject"] = name
 			}
-			if err := audit.Insert(ctx, q, e); err != nil {
-				return err
-			}
 		}
-		return nil
+		return audit.Insert(ctx, q, events...)
 	})
 }
 

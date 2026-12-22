@@ -17,7 +17,6 @@ import (
 	"github.com/nokku-sh/nokku/cli/internal/paths"
 	"github.com/nokku-sh/nokku/cli/internal/ssh"
 	"github.com/nokku-sh/nokku/cli/internal/state"
-	"github.com/nokku-sh/nokku/cli/internal/ui"
 	nokkuv1 "github.com/nokku-sh/nokku/gen/nokku/v1"
 	"github.com/nokku-sh/nokku/gen/nokku/v1/nokkuv1connect"
 	"github.com/nokku-sh/nokku/internal/dpop"
@@ -283,49 +282,6 @@ func (c *Client) ListAllTargets(ctx context.Context) ([]state.Target, error) {
 			return out, nil
 		}
 	}
-}
-
-// CreatorNames says who added the targets, by id. Someone deleted since is missing.
-func (c *Client) CreatorNames(ctx context.Context, targets []state.Target) (map[string]string, error) {
-	missing := map[string]bool{}
-	for _, t := range targets {
-		if t.CreatedBy != "" {
-			missing[t.CreatedBy] = true
-		}
-	}
-	names := map[string]string{}
-	found := func(id, name string) {
-		if missing[id] {
-			names[id] = ui.PlainLine(name)
-			delete(missing, id)
-		}
-	}
-	for offset := int32(0); len(missing) > 0; offset += lookupLimit {
-		res, err := c.users.ListUsers(ctx, &nokkuv1.ListUsersRequest{Limit: new(int32(lookupLimit)), Offset: &offset})
-		if err != nil {
-			return nil, err
-		}
-		for _, u := range res.GetUsers() {
-			found(u.GetId(), u.GetEmail())
-		}
-		if len(res.GetUsers()) < lookupLimit {
-			break
-		}
-	}
-	for offset := int32(0); len(missing) > 0; offset += lookupLimit {
-		res, err := c.serviceAccounts.ListServiceAccounts(ctx,
-			&nokkuv1.ListServiceAccountsRequest{Limit: new(int32(lookupLimit)), Offset: &offset})
-		if err != nil {
-			return nil, err
-		}
-		for _, sa := range res.GetServiceAccounts() {
-			found(sa.GetId(), "service account "+sa.GetName())
-		}
-		if len(res.GetServiceAccounts()) < lookupLimit {
-			break
-		}
-	}
-	return names, nil
 }
 
 // WorkspaceCA asks the core and not the cache, so nk sync sees a rollover.

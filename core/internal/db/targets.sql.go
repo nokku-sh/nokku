@@ -261,10 +261,13 @@ func (q *Queries) GetWorkspaceTags(ctx context.Context) ([]string, error) {
 const listTargets = `-- name: ListTargets :many
 SELECT
   t.id, t.workspace_id, t.name, t.description, t.endpoints, t.host_public_key, t.tags, t.metadata, t.manual_sync_at, t.created_by, t.created_at, t.updated_at,
+  COALESCE(u.email, 'service account ' || sa.name, '')::TEXT AS created_by_name,
   COUNT(*) OVER ()::INTEGER AS total_count
 FROM
   targets t
   LEFT JOIN daemons d ON d.target_id = t.id
+  LEFT JOIN users u ON u.id = t.created_by
+  LEFT JOIN service_accounts sa ON sa.id = t.created_by
 WHERE
   (
     $1::TEXT IS NULL
@@ -349,8 +352,9 @@ type ListTargetsParams struct {
 }
 
 type ListTargetsRow struct {
-	Target     Target `json:"target"`
-	TotalCount int32  `json:"totalCount"`
+	Target        Target `json:"target"`
+	CreatedByName string `json:"createdByName"`
+	TotalCount    int32  `json:"totalCount"`
 }
 
 func (q *Queries) ListTargets(ctx context.Context, arg *ListTargetsParams) ([]*ListTargetsRow, error) {
@@ -385,6 +389,7 @@ func (q *Queries) ListTargets(ctx context.Context, arg *ListTargetsParams) ([]*L
 			&i.Target.CreatedBy,
 			&i.Target.CreatedAt,
 			&i.Target.UpdatedAt,
+			&i.CreatedByName,
 			&i.TotalCount,
 		); err != nil {
 			return nil, err

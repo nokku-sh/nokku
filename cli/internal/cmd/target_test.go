@@ -40,8 +40,6 @@ type reportCounter struct {
 type staleCore struct {
 	nokkuv1connect.UnimplementedTargetServiceHandler
 	nokkuv1connect.UnimplementedCertificateServiceHandler
-	nokkuv1connect.UnimplementedUserServiceHandler
-	nokkuv1connect.UnimplementedServiceAccountServiceHandler
 }
 
 func (s *reportCounter) SyncTargetUsers(
@@ -360,14 +358,12 @@ func (staleCore) ListTargets(context.Context, *nokkuv1.ListTargetsRequest) (*nok
 			Id:           new("01990000-0000-7000-8000-000000000001"),
 			Name:         new("web"),
 			Endpoints:    []string{"192.0.2.1"},
-			CreatedBy:    new("u-1"),
 			ManualSyncAt: synced,
 		},
 		{
 			Id:           new("01990000-0000-7000-8000-000000000002"),
 			Name:         new("db"),
 			Endpoints:    []string{"192.0.2.2:2222"},
-			CreatedBy:    new("sa-1"),
 			ManualSyncAt: synced,
 		},
 	}}, nil
@@ -389,19 +385,6 @@ func (staleCore) GetCertificateAuthority(
 	}}, nil
 }
 
-func (staleCore) ListUsers(context.Context, *nokkuv1.ListUsersRequest) (*nokkuv1.ListUsersResponse, error) {
-	return &nokkuv1.ListUsersResponse{Users: []*nokkuv1.User{{Id: new("u-1"), Email: new("alice@example.com")}}}, nil
-}
-
-func (staleCore) ListServiceAccounts(
-	context.Context,
-	*nokkuv1.ListServiceAccountsRequest,
-) (*nokkuv1.ListServiceAccountsResponse, error) {
-	return &nokkuv1.ListServiceAccountsResponse{
-		ServiceAccounts: []*nokkuv1.ServiceAccount{{Id: new("sa-1"), Name: new("ansible")}},
-	}, nil
-}
-
 // An editor picks the addresses. The operator's root login must not follow them unseen.
 func TestSyncStaleContactsNobodyUnasked(t *testing.T) {
 	if runtime.GOOS == "windows" {
@@ -418,8 +401,6 @@ func TestSyncStaleContactsNobodyUnasked(t *testing.T) {
 	srv := connectrpc.NewServer()
 	nokkuv1connect.RegisterTargetServiceHandler(srv, staleCore{})
 	nokkuv1connect.RegisterCertificateServiceHandler(srv, staleCore{})
-	nokkuv1connect.RegisterUserServiceHandler(srv, staleCore{})
-	nokkuv1connect.RegisterServiceAccountServiceHandler(srv, staleCore{})
 	connecthttp.Mount(mux, srv)
 	server := httptest.NewUnstartedServer(mux)
 	server.Config.Protocols = new(http.Protocols)
@@ -445,9 +426,9 @@ func TestStaleListSaysWhereAndWho(t *testing.T) {
 	t.Parallel()
 	var out strings.Builder
 	printStale(&out, []state.Target{
-		{Name: "web", Endpoints: []string{"192.0.2.1"}, CreatedBy: "u-1"},
-		{Name: "db", Endpoints: []string{"192.0.2.2:2222"}, CreatedBy: "u-gone"},
-	}, map[string]string{"u-1": "alice@example.com"})
+		{Name: "web", Endpoints: []string{"192.0.2.1"}, CreatedByName: "alice@example.com"},
+		{Name: "db", Endpoints: []string{"192.0.2.2:2222"}},
+	})
 	assert.Regexp(t, `web +192\.0\.2\.1 +added by alice@example\.com`, out.String())
 	assert.Regexp(t, `db +192\.0\.2\.2:2222 +added by someone who is gone`, out.String())
 }

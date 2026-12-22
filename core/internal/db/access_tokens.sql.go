@@ -138,29 +138,6 @@ func (q *Queries) DeleteAccessToken(ctx context.Context, id string) error {
 	return err
 }
 
-const deleteBrowserSessions = `-- name: DeleteBrowserSessions :exec
-DELETE FROM access_tokens
-WHERE
-  id = $1
-  OR (
-    subject_id = $2::UUID
-    AND kind = 'user'
-    AND device_id = $3::UUID
-  )
-`
-
-type DeleteBrowserSessionsParams struct {
-	ID       string  `json:"id"`
-	UserID   string  `json:"userId"`
-	DeviceID *string `json:"deviceId"`
-}
-
-// A second sign-in in the same browser leaves the first session behind.
-func (q *Queries) DeleteBrowserSessions(ctx context.Context, arg *DeleteBrowserSessionsParams) error {
-	_, err := q.db.Exec(ctx, deleteBrowserSessions, arg.ID, arg.UserID, arg.DeviceID)
-	return err
-}
-
 const deleteExpiredAccessTokens = `-- name: DeleteExpiredAccessTokens :execrows
 DELETE FROM access_tokens
 WHERE
@@ -331,7 +308,7 @@ type HasBrowserSessionParams struct {
 	DeviceID *string `json:"deviceId"`
 }
 
-// A step-up replaces the session, the browser stays the same.
+// A new sign-in replaces the session, the browser stays the same.
 func (q *Queries) HasBrowserSession(ctx context.Context, arg *HasBrowserSessionParams) (bool, error) {
 	row := q.db.QueryRow(ctx, hasBrowserSession, arg.UserID, arg.ID, arg.DeviceID)
 	var exists bool
@@ -490,11 +467,27 @@ func (q *Queries) ListUserSessions(ctx context.Context, userID string) ([]*Acces
 }
 
 const setAccessTokenDevice = `-- name: SetAccessTokenDevice :exec
+WITH
+  replaced AS (
+    DELETE FROM access_tokens old
+    WHERE
+      old.subject_id = (
+        SELECT
+          signed_in.subject_id
+        FROM
+          access_tokens signed_in
+        WHERE
+          signed_in.id = $2
+      )
+      AND old.device_id = $1
+      AND old.kind = 'user'
+      AND old.id <> $2
+  )
 UPDATE access_tokens
 SET
   device_id = $1
 WHERE
-  id = $2
+  access_tokens.id = $2
 `
 
 type SetAccessTokenDeviceParams struct {
@@ -502,6 +495,7 @@ type SetAccessTokenDeviceParams struct {
 	ID       string  `json:"id"`
 }
 
+// A new sign-in overwrites the cookie, so nobody can use the browser's last session again.
 func (q *Queries) SetAccessTokenDevice(ctx context.Context, arg *SetAccessTokenDeviceParams) error {
 	_, err := q.db.Exec(ctx, setAccessTokenDevice, arg.DeviceID, arg.ID)
 	return err

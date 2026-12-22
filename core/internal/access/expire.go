@@ -88,11 +88,8 @@ func expireIn(ctx context.Context, conn *db.Connection, workspaceID string) (mor
 		}
 		for _, e := range events {
 			e.WorkspaceID, e.ActorKind, e.OK = workspaceID, "system", true
-			if err := audit.Insert(ctx, q, e); err != nil {
-				return err
-			}
 		}
-		return nil
+		return audit.Insert(ctx, q, events...)
 	})
 	return more && err == nil, err
 }

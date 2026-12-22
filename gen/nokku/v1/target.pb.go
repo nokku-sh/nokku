@@ -323,11 +323,13 @@ type Target struct {
 	Accounts      []*TargetAccount       `protobuf:"bytes,7,rep,name=accounts" json:"accounts,omitempty"`
 	Metadata      map[string]string      `protobuf:"bytes,8,rep,name=metadata" json:"metadata,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	// Unset on a server set up with nk sync.
-	Daemon        *Daemon                `protobuf:"bytes,9,opt,name=daemon" json:"daemon,omitempty"`
-	CreatedBy     *string                `protobuf:"bytes,10,opt,name=created_by,json=createdBy" json:"created_by,omitempty"`
-	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=created_at,json=createdAt" json:"created_at,omitempty"`
-	UpdatedAt     *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=updated_at,json=updatedAt" json:"updated_at,omitempty"`
-	ManualSyncAt  *timestamppb.Timestamp `protobuf:"bytes,13,opt,name=manual_sync_at,json=manualSyncAt" json:"manual_sync_at,omitempty"`
+	Daemon       *Daemon                `protobuf:"bytes,9,opt,name=daemon" json:"daemon,omitempty"`
+	CreatedBy    *string                `protobuf:"bytes,10,opt,name=created_by,json=createdBy" json:"created_by,omitempty"`
+	CreatedAt    *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=created_at,json=createdAt" json:"created_at,omitempty"`
+	UpdatedAt    *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=updated_at,json=updatedAt" json:"updated_at,omitempty"`
+	ManualSyncAt *timestamppb.Timestamp `protobuf:"bytes,13,opt,name=manual_sync_at,json=manualSyncAt" json:"manual_sync_at,omitempty"`
+	// A person's email, or "service account" and its name. Only ListTargets sets it, and not for a deleted one.
+	CreatedByName *string `protobuf:"bytes,14,opt,name=created_by_name,json=createdByName" json:"created_by_name,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -451,6 +453,13 @@ func (x *Target) GetManualSyncAt() *timestamppb.Timestamp {
 		return x.ManualSyncAt
 	}
 	return nil
+}
+
+func (x *Target) GetCreatedByName() string {
+	if x != nil && x.CreatedByName != nil {
+		return *x.CreatedByName
+	}
+	return ""
 }
 
 // TargetAccess is what one subject may log in as on a target.
@@ -1539,7 +1548,7 @@ const file_nokku_v1_target_proto_rawDesc = "" +
 	"\x17SyncTargetUsersResponse\"=\n" +
 	"\x14ForgetHostKeyRequest\x12%\n" +
 	"\ttarget_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\btargetId\"\x17\n" +
-	"\x15ForgetHostKeyResponse\"\xd7\x04\n" +
+	"\x15ForgetHostKeyResponse\"\xff\x04\n" +
 	"\x06Target\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12 \n" +
@@ -1557,7 +1566,8 @@ const file_nokku_v1_target_proto_rawDesc = "" +
 	"created_at\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x129\n" +
 	"\n" +
 	"updated_at\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12@\n" +
-	"\x0emanual_sync_at\x18\r \x01(\v2\x1a.google.protobuf.TimestampR\fmanualSyncAt\x1a;\n" +
+	"\x0emanual_sync_at\x18\r \x01(\v2\x1a.google.protobuf.TimestampR\fmanualSyncAt\x12&\n" +
+	"\x0fcreated_by_name\x18\x0e \x01(\tR\rcreatedByName\x1a;\n" +
 	"\rMetadataEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xff\x01\n" +

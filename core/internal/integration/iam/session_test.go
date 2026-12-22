@@ -78,8 +78,7 @@ func TestStillSignedIn(t *testing.T) {
 	want(first, true, "signed in")
 
 	swapped := sessionOn(laptop)
-	drop(first)
-	want(first, true, "a step-up swapped the session of this browser")
+	want(first, true, "a new sign-in swapped the session of this browser")
 	drop(swapped)
 	want(first, false, "signed out here, the phone does not count")
 
@@ -95,18 +94,19 @@ func TestStillSignedIn(t *testing.T) {
 	want(expired, false, "an expired session")
 }
 
-// Signing in twice in one browser leaves the first session behind, and it kept that browser's terminals open.
-func TestLogoutEndsEverySessionOfTheBrowser(t *testing.T) {
+// The browser holds one session cookie. A session it can't use any more kept its terminals open after a sign-out.
+func TestSignInReplacesTheBrowsersSession(t *testing.T) {
 	e := newTestEnv(t)
 	o := e.org(t)
-	var laptop *db.KnownDevice
 	first, _ := e.session(t, o.ws, o.owner, actor.KindUser)
-	second, token := e.session(t, o.ws, o.owner, actor.KindUser)
-	e.session(t, o.ws, o.owner, actor.KindUser)
-	require.NoError(t, e.in(t, o.ws, func(q *db.Queries) (err error) {
-		if laptop, err = q.AddKnownDevice(t.Context(), &db.AddKnownDeviceParams{
+	second, _ := e.session(t, o.ws, o.owner, actor.KindUser)
+	other, _ := e.session(t, o.ws, o.owner, actor.KindUser)
+	var left []*db.AccessToken
+	require.NoError(t, e.in(t, o.ws, func(q *db.Queries) error {
+		laptop, err := q.AddKnownDevice(t.Context(), &db.AddKnownDeviceParams{
 			UserID: o.owner.ID, Key: "laptop", ExpiresAt: time.Now().Add(time.Hour), Now: time.Now(),
-		}); err != nil {
+		})
+		if err != nil {
 			return err
 		}
 		for _, s := range []*db.AccessToken{first, second} {
@@ -116,13 +116,14 @@ func TestLogoutEndsEverySessionOfTheBrowser(t *testing.T) {
 				return err
 			}
 		}
-		return nil
+		left, err = q.ListUserSessions(t.Context(), o.owner.ID)
+		return err
 	}))
-	require.Equal(t, 3, e.sessions(t, o.ws, o.owner.ID))
-
-	header := http.Header{"Authorization": {"Bearer " + token}}
-	require.NoError(t, e.svc.Logout(anon(t.Context(), o.ws), header, "/nokku.v1.AuthService/Logout"))
-	assert.Equal(t, 1, e.sessions(t, o.ws, o.owner.ID), "only the session of the other browser stays")
+	ids := make([]string, len(left))
+	for i, s := range left {
+		ids[i] = s.ID
+	}
+	assert.ElementsMatch(t, []string{second.ID, other.ID}, ids)
 }
 
 func TestMiddlewareOnlyTrustsCookieSessions(t *testing.T) {
@@ -414,14 +415,18 @@ func TestBrowserIsRememberedAndNeverSignsIn(t *testing.T) {
 	device := cookies[1]
 	wantMail(u, true, "the first sign-in of a browser is mailed")
 
+	first := e.sessionRows(t, o.ws, u.ID)
+	require.Len(t, first, 1)
+	require.NotNil(t, first[0].DeviceID, "a session is not tied to its browser")
+
 	header.Set("Cookie", device.Name+"="+device.Value)
 	assert.Len(t, signIn(u), 1, "a known browser got a new device cookie")
 	wantMail(u, false, "the same browser signing in again is not mailed")
 
 	sessions := e.sessionRows(t, o.ws, u.ID)
-	require.Len(t, sessions, 2)
-	require.NotNil(t, sessions[0].DeviceID, "a session is not tied to its browser")
-	assert.Equal(t, sessions[0].DeviceID, sessions[1].DeviceID, "one browser is two devices")
+	require.Len(t, sessions, 1, "the browser's last session is still there")
+	assert.NotEqual(t, first[0].ID, sessions[0].ID, "the new sign-in was dropped")
+	assert.Equal(t, first[0].DeviceID, sessions[0].DeviceID, "one browser is two devices")
 
 	// The cookie only names the device, it opens nothing.
 	for _, h := range []http.Header{
@@ -443,7 +448,7 @@ func TestBrowserIsRememberedAndNeverSignsIn(t *testing.T) {
 	assert.Len(t, signIn(u), 1, "another account signing in made the browser new")
 	assert.Len(t, signIn(other), 1, "the second account forgot the browser")
 
-	require.NoError(t, e.svc.DeleteOwnSession(as(t.Context(), o.ws, u), sessions[0].ID))
+	require.NoError(t, e.svc.DeleteOwnSession(as(t.Context(), o.ws, u), e.sessionRows(t, o.ws, u.ID)[0].ID))
 	cookies = signIn(u)
 	require.Len(t, cookies, 2, "a browser signed out is still known")
 	wantMail(u, true, "a browser signed out is mailed again")

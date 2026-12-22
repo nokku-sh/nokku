@@ -317,9 +317,7 @@ func (s *Service) Logout(ctx context.Context, header http.Header, procedure stri
 	if p.Kind != actor.KindUser && p.Kind != actor.KindCLI {
 		return nil
 	}
-	if err := s.conn.Tenant().DeleteBrowserSessions(ctx, &db.DeleteBrowserSessionsParams{
-		ID: tok.ID, UserID: p.ID, DeviceID: tok.DeviceID,
-	}); err != nil {
+	if err := s.conn.Tenant().DeleteAccessToken(ctx, tok.ID); err != nil {
 		return err
 	}
 	s.record(ctx, event{Action: actionSessionRevoked, Kind: p.Kind, Method: Method(tok.Method), UserID: p.ID})

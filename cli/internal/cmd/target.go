@@ -143,12 +143,8 @@ func syncStale(ctx context.Context, cmd *cli.Command) error {
 	}
 	behind := slices.DeleteFunc(slices.Clone(targets), func(t state.Target) bool { return !t.Behind(*ca) })
 	if len(behind) > 0 && !cmd.Bool("yes") {
-		var added map[string]string
-		if added, err = c.CreatorNames(ctx, behind); err != nil {
-			return fmt.Errorf("looking up who added the servers: %w", err)
-		}
 		// On stderr, stdout may carry JSON.
-		printStale(os.Stderr, behind, added)
+		printStale(os.Stderr, behind)
 		if err = confirmStale(os.Stdin, term.IsTerminal(int(os.Stdin.Fd()))); err != nil {
 			return err
 		}
@@ -179,7 +175,7 @@ func syncStale(ctx context.Context, cmd *cli.Command) error {
 }
 
 // printStale shows where the run goes. An editor picks the addresses, only the operator knows which hosts are theirs.
-func printStale(w io.Writer, targets []state.Target, added map[string]string) {
+func printStale(w io.Writer, targets []state.Target) {
 	fmt.Fprintln(w, "nk logs in to these servers as root and makes each trust the new Nokku CA:")
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	for _, t := range targets {
@@ -187,7 +183,7 @@ func printStale(w io.Writer, targets []state.Target, added map[string]string) {
 		if len(t.Endpoints) > 0 {
 			at = t.Endpoints[0]
 		}
-		fmt.Fprintf(tw, "  %s\t%s\tadded by %s\n", t.Name, at, cmp.Or(added[t.CreatedBy], "someone who is gone"))
+		fmt.Fprintf(tw, "  %s\t%s\tadded by %s\n", t.Name, at, cmp.Or(t.CreatedByName, "someone who is gone"))
 	}
 	_ = tw.Flush()
 }
