@@ -160,9 +160,9 @@
 							</Button>
 						{:else if can.edit}
 							<Button variant="ghost" size="sm" onclick={() => answer.deny(r)}>Deny</Button>
-							<Button size="sm" onclick={() => answer.approve(r)} disabled={!available}
-								>Approve</Button
-							>
+							<Button size="sm" onclick={() => answer.approve(r)} disabled={!available}>
+								Approve
+							</Button>
 						{/if}
 					</Item.Actions>
 				{/if}

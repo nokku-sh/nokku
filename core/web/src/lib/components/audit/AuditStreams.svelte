@@ -93,8 +93,9 @@
 			<Button {...props} variant="outline">
 				<Radio data-icon="inline-start" />
 				Streaming
-				{#if streams.data?.some((s) => s.failingSince)}<Badge variant="destructive">Failing</Badge
-					>{/if}
+				{#if streams.data?.some((s) => s.failingSince)}<Badge variant="destructive">
+						Failing
+					</Badge>{/if}
 			</Button>
 		{/snippet}
 	</Sheet.Trigger>

@@ -97,8 +97,10 @@
 						<!-- The jump key, for mouse users who never opened the palette. -->
 						<span
 							class="ml-auto hidden font-mono text-2xs text-muted-foreground pointer-fine:group-focus-within/menu-item:inline pointer-fine:group-hover/menu-item:inline"
-							aria-hidden="true">g {r.shortcut}</span
+							aria-hidden="true"
 						>
+							g {r.shortcut}
+						</span>
 					{/if}
 				</a>
 			{/snippet}

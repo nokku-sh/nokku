@@ -98,9 +98,9 @@
 						/>
 						<InputGroup.Addon align="inline-end">.{info.data.workspaceDomain}</InputGroup.Addon>
 					</InputGroup.Root>
-					<Field.Description
-						>Lowercase letters, digits and dashes. Fixed once created.</Field.Description
-					>
+					<Field.Description>
+						Lowercase letters, digits and dashes. Fixed once created.
+					</Field.Description>
 				</Field.Field>
 				<div class="grid gap-4 sm:grid-cols-2">
 					<Field.Field>

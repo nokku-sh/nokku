@@ -52,9 +52,9 @@
 			<div class="flex items-center justify-between text-sm">
 				<span id="seats-label">{paidSeats ? 'Seats in use' : 'Members'}</span>
 				<span class="font-medium tabular-nums">
-					{seats.used}<span class="text-muted-foreground"
-						>{seats.cap < 0 ? ', no cap' : seats.cap > 0 ? ` of ${seats.cap}` : ''}</span
-					>
+					{seats.used}<span class="text-muted-foreground">
+						{seats.cap < 0 ? ', no cap' : seats.cap > 0 ? ` of ${seats.cap}` : ''}
+					</span>
 				</span>
 			</div>
 			{#if seats.cap > 0}

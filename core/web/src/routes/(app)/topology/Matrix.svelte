@@ -217,9 +217,9 @@
 		<Empty.Root class="rounded-xl border border-dashed">
 			<Empty.Header>
 				<Empty.Media variant="icon"><Grid3x3 /></Empty.Media>
-				<Empty.Title
-					>{search.current || kindParam !== 'all' ? 'Nobody matches' : 'No access yet'}</Empty.Title
-				>
+				<Empty.Title>
+					{search.current || kindParam !== 'all' ? 'Nobody matches' : 'No access yet'}
+				</Empty.Title>
 				<Empty.Description>
 					{search.current || kindParam !== 'all'
 						? 'Try another name or show everyone.'
@@ -301,9 +301,9 @@
 											<span class="text-2xs text-muted-foreground tabular-nums">
 												{cell.targetCount}/{col.targetCount}
 												{#if cell.expiresAt}
-													· <span class="text-warning"
-														>ends {formatTs(cell.expiresAt, 'relative-short')}</span
-													>
+													· <span class="text-warning">
+														ends {formatTs(cell.expiresAt, 'relative-short')}
+													</span>
 												{/if}
 												{#if stale(cell)}
 													· unused

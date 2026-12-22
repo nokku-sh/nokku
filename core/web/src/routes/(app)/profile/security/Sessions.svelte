@@ -94,8 +94,9 @@
 			<span class="shrink-0 text-muted-foreground">Add a terminal</span>
 			<code
 				class="order-last basis-full pb-1 font-mono text-xs break-all sm:order-0 sm:min-w-0 sm:flex-1 sm:basis-0 sm:pb-0"
-				>{login}</code
 			>
+				{login}
+			</code>
 			<Button size="sm" variant="ghost" class="ml-auto" onclick={() => clipboard.copy(login)}>
 				{#if clipboard.copied}<Check data-icon="inline-start" />Copied{:else}<Copy
 						data-icon="inline-start"

@@ -126,9 +126,9 @@
 			<Alert.Root variant="info">
 				<KeyRound />
 				<Alert.Title>Single sign-on required</Alert.Title>
-				<Alert.Description
-					>This workspace signs everyone in through its identity provider.</Alert.Description
-				>
+				<Alert.Description>
+					This workspace signs everyone in through its identity provider.
+				</Alert.Description>
 			</Alert.Root>
 		{/if}
 

@@ -47,9 +47,9 @@
 	</DropdownMenu.Trigger>
 	<DropdownMenu.Content align="end" class="w-64">
 		<DropdownMenu.Group>
-			<DropdownMenu.Label class="text-xs font-normal text-muted-foreground"
-				>{hint}</DropdownMenu.Label
-			>
+			<DropdownMenu.Label class="text-xs font-normal text-muted-foreground">
+				{hint}
+			</DropdownMenu.Label>
 			<DropdownMenu.Item disabled={locked} onclick={() => onExport(Format.CSV)}>
 				CSV, for spreadsheets
 			</DropdownMenu.Item>

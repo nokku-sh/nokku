@@ -23,7 +23,9 @@
 				href={d.href}
 				target="_blank"
 				rel="noopener"
-				class="underline underline-offset-2 hover:text-foreground">{d.label}</a
-			>{/each}.
+				class="underline underline-offset-2 hover:text-foreground"
+			>
+				{d.label}
+			</a>{/each}.
 	</p>
 {/if}

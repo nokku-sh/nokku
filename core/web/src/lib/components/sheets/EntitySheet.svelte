@@ -237,9 +237,9 @@
 				<Empty.Header>
 					<Empty.Media variant="icon"><FileQuestionMark /></Empty.Media>
 					<Empty.Title>Not found</Empty.Title>
-					<Empty.Description
-						>It may have been deleted, or the link is out of date.</Empty.Description
-					>
+					<Empty.Description>
+						It may have been deleted, or the link is out of date.
+					</Empty.Description>
 				</Empty.Header>
 			</Empty.Root>
 		{:else if loading}

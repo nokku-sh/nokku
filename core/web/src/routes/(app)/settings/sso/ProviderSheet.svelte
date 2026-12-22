@@ -285,9 +285,9 @@
 					</Field.Field>
 					<Field.Field orientation="horizontal">
 						<Field.Content>
-							<Field.Label for="provider-trust-email"
-								>Trust addresses it does not verify</Field.Label
-							>
+							<Field.Label for="provider-trust-email">
+								Trust addresses it does not verify
+							</Field.Label>
 							<Field.Description>
 								Entra sends no email_verified, so existing accounts only link by address with this
 								on.
@@ -324,9 +324,9 @@
 					<Item.Root variant="outline" size="sm">
 						<Item.Content>
 							<Item.Title>Issuer, client ID and secret</Item.Title>
-							<Item.Description
-								>Change them when the app moves or the secret rotates.</Item.Description
-							>
+							<Item.Description>
+								Change them when the app moves or the secret rotates.
+							</Item.Description>
 						</Item.Content>
 						<Item.Actions>
 							<Button variant="outline" size="sm" onclick={editConnection}>Change</Button>
