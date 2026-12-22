@@ -28,14 +28,14 @@ require (
 	github.com/mizuchilabs/kata v0.2.1
 	github.com/moby/moby/api v1.57.1
 	github.com/pkg/sftp v1.13.13
-	github.com/scaleway/scaleway-sdk-go v1.42.0
+	github.com/scaleway/scaleway-sdk-go v1.43.0
 	github.com/scaleway/tink-go-scwkms v0.1.2
 	github.com/scim2/filter-parser/v2 v2.3.1
 	github.com/stretchr/testify v1.12.1
 	github.com/testcontainers/testcontainers-go v0.45.0
 	github.com/tink-crypto/tink-go-hcvault/v2 v2.5.0
 	github.com/tink-crypto/tink-go/v2 v2.9.0
-	github.com/urfave/cli/v3 v3.15.0
+	github.com/urfave/cli/v3 v3.15.2
 	github.com/vearutop/statigz v1.5.0
 	github.com/wneessen/go-mail v0.8.2
 	go.opentelemetry.io/contrib/bridges/otelslog v0.21.1

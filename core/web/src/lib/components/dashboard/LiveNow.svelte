@@ -32,9 +32,9 @@
 					<Item.Root size="xs" class="rounded-none">
 						{#snippet child({ props })}
 							<a {...props} href={s.web ? '/shell' : '/recordings'}>
-								<Item.Media
-									><StatusDot tone={s.recording ? 'destructive' : 'success'} live /></Item.Media
-								>
+								<Item.Media>
+									<StatusDot tone={s.recording ? 'destructive' : 'success'} live />
+								</Item.Media>
 								<Item.Content class="min-w-0">
 									<Item.Title class="truncate font-mono text-xs">
 										{s.username}@{s.daemonName}

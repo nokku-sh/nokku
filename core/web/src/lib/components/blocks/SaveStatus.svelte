@@ -36,9 +36,9 @@
 		<CircleX class="size-3" />
 		Save failed
 		{#if onRetry}
-			<Button variant="ghost" size="xs" class="-my-1 text-destructive" onclick={onRetry}
-				>Retry</Button
-			>
+			<Button variant="ghost" size="xs" class="-my-1 text-destructive" onclick={onRetry}>
+				Retry
+			</Button>
 		{/if}
 	{:else if idleText}
 		{idleText}

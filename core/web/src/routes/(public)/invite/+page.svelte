@@ -91,9 +91,9 @@
 		<LegalConsent lead="By joining," />
 
 		{#snippet footer()}
-			Already have an account? <a href="/login" class="font-medium text-primary hover:underline"
-				>Sign in</a
-			>
+			Already have an account? <a href="/login" class="font-medium text-primary hover:underline">
+				Sign in
+			</a>
 		{/snippet}
 	</AuthCard>
 {/if}

@@ -75,8 +75,9 @@
 				</DropdownMenu.Trigger>
 				<DropdownMenu.Content side="right" align="start" class="w-48">
 					<DropdownMenu.Group>
-						<DropdownMenu.Label>{shell ? 'Open a shell as' : 'Copy SSH command'}</DropdownMenu.Label
-						>
+						<DropdownMenu.Label>
+							{shell ? 'Open a shell as' : 'Copy SSH command'}
+						</DropdownMenu.Label>
 						{#each usernames as username (username)}
 							<DropdownMenu.Item class="font-mono text-xs" onSelect={() => run(username)}>
 								<User />

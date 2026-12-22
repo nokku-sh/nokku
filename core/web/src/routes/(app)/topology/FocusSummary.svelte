@@ -116,8 +116,8 @@
 			Manage access
 		</Button>
 	{:else if listHref}
-		<Button variant="outline" size="sm" class="ml-auto shrink-0" href={listHref}
-			>View servers</Button
-		>
+		<Button variant="outline" size="sm" class="ml-auto shrink-0" href={listHref}>
+			View servers
+		</Button>
 	{/if}
 </div>

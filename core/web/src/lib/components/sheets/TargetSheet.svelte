@@ -182,9 +182,9 @@
 				{#each accounts as account (account.id)}
 					<DropdownMenu.Item onclick={() => entity && connect.copy(entity, account.username)}>
 						<Copy />
-						<span class="truncate font-mono"
-							>ssh {account.username}@{sshHost(entity?.name ?? '')}</span
-						>
+						<span class="truncate font-mono">
+							ssh {account.username}@{sshHost(entity?.name ?? '')}
+						</span>
 					</DropdownMenu.Item>
 				{/each}
 			</DropdownMenu.Group>
@@ -269,13 +269,17 @@
 								<Button
 									size="sm"
 									onclick={() => review.approve(linkedDaemon)}
-									disabled={review.pending}>Approve</Button
+									disabled={review.pending}
 								>
+									Approve
+								</Button>
 								<Button
 									size="sm"
 									variant="destructive"
-									onclick={() => review.reject(linkedDaemon, () => sheet.close())}>Reject</Button
+									onclick={() => review.reject(linkedDaemon, () => sheet.close())}
 								>
+									Reject
+								</Button>
 							</div>
 						{/if}
 					</Alert.Root>

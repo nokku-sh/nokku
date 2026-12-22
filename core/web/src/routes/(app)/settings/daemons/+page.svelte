@@ -109,9 +109,9 @@
 			<h2>Every daemon</h2>
 			<Badge variant="warning">Applies to every daemon at once</Badge>
 		</Card.Title>
-		<Card.Description
-			>One value for the whole workspace. A server cannot override it.</Card.Description
-		>
+		<Card.Description>
+			One value for the whole workspace. A server cannot override it.
+		</Card.Description>
 	</Card.Header>
 	<Card.Content class="flex flex-col gap-3">
 		<SettingRow

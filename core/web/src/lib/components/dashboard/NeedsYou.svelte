@@ -57,9 +57,9 @@
 		{:else if !issues.length && !requests.length}
 			<Empty.Root class="gap-3 p-4">
 				<Empty.Header>
-					<Empty.Media variant="icon" class="bg-success/15 text-success"
-						><CircleCheck /></Empty.Media
-					>
+					<Empty.Media variant="icon" class="bg-success/15 text-success">
+						<CircleCheck />
+					</Empty.Media>
 					<Empty.Title>Nothing needs you</Empty.Title>
 					<Empty.Description>
 						No requests wait, daemons are up, the CA is fresh, no failure spikes.
