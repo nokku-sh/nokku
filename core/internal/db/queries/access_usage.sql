@@ -35,8 +35,33 @@ FROM
   LEFT JOIN teams tm ON tm.id = e.team_id
   LEFT JOIN access_usage au ON au.target_id = t.id
   AND au.subject_id = e.subject_id
+WHERE
+  (
+    sqlc.narg('subject_id')::UUID IS NULL
+    OR e.subject_id = sqlc.narg('subject_id')::UUID
+    OR e.team_id = sqlc.narg('subject_id')::UUID
+  )
+  AND (
+    sqlc.narg('target_id')::UUID IS NULL
+    OR e.target_id = sqlc.narg('target_id')::UUID
+  )
+  AND (
+    sqlc.narg('username')::TEXT IS NULL
+    OR e.username = sqlc.narg('username')::TEXT
+  )
+  AND (
+    sqlc.narg('tag')::TEXT IS NULL
+    -- An empty tag stands for the servers without one.
+    OR (
+      sqlc.narg('tag')::TEXT = ''
+      AND t.tags = '{}'
+    )
+    OR t.tags @> ARRAY[sqlc.narg('tag')::TEXT]
+  )
 ORDER BY
   COALESCE(u.name, sa.name),
   t.name,
   e.username,
-  COALESCE(tm.name, '');
+  COALESCE(tm.name, '')
+LIMIT
+  @max_rows;

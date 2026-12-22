@@ -14,9 +14,8 @@ import (
 	"github.com/nokku-sh/nokku/core/internal/db"
 )
 
-// Daemons read the idle timeout from the settings, a change reaches them at
-// once.
-func TestTheIdleTimeoutNotifies(t *testing.T) {
+// Daemons read the idle timeout and the command text switch from the settings, a change reaches them at once.
+func TestDaemonSettingsNotify(t *testing.T) {
 	c := testConnection(t)
 	f := newStateFixture(t, c)
 	w := watch(t, c, f.ws)
@@ -30,11 +29,23 @@ func TestTheIdleTimeoutNotifies(t *testing.T) {
 
 	require.Equal(t, 1, w.seen(t), "an idle timeout change")
 
+	asOwner(t, c, f, func(q *db.Queries) error {
+		_, err := q.UpdateWorkspace(t.Context(), &db.UpdateWorkspaceParams{
+			Settings: &nokkuv1.WorkspaceSettings{
+				SessionIdleTimeout: durationpb.New(15 * time.Minute),
+				AuditCommandText:   new(true),
+			},
+		})
+		return err
+	})
+	require.Equal(t, 1, w.seen(t), "turning the command text on")
+
 	// Daemons read nothing else there, so nothing else makes them sync.
 	asOwner(t, c, f, func(q *db.Queries) error {
 		_, err := q.UpdateWorkspace(t.Context(), &db.UpdateWorkspaceParams{
 			Settings: &nokkuv1.WorkspaceSettings{
 				SessionIdleTimeout: durationpb.New(15 * time.Minute),
+				AuditCommandText:   new(true),
 				EnforceSso:         new(true),
 			},
 		})

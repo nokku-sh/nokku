@@ -92,12 +92,11 @@ func (h scimGroupHandler) Create(r *http.Request, attrs scim.ResourceAttributes)
 			return err
 		}
 		events = append(events, changes...)
-		res, err = groupResource(ctx, q, h.ws, team)
-		return err
+		if res, err = groupResource(ctx, q, h.ws, team); err != nil {
+			return err
+		}
+		return logGroup(ctx, q, events)
 	})
-	if err == nil {
-		h.log(ctx, events)
-	}
 	return res, err
 }
 
@@ -179,12 +178,11 @@ func (h scimGroupHandler) Replace(r *http.Request, id string, attrs scim.Resourc
 			return err
 		}
 		events = append(events, changes...)
-		res, err = groupResource(ctx, q, h.ws, team)
-		return err
+		if res, err = groupResource(ctx, q, h.ws, team); err != nil {
+			return err
+		}
+		return logGroup(ctx, q, events)
 	})
-	if err == nil {
-		h.log(ctx, events)
-	}
 	if err == nil && skipped {
 		return res, planErr
 	}
@@ -193,15 +191,13 @@ func (h scimGroupHandler) Replace(r *http.Request, id string, attrs scim.Resourc
 
 // Delete takes access away, so it needs no plan.
 func (h scimGroupHandler) Delete(r *http.Request, id string) error {
-	var name string
-	err := h.tx(r.Context(), id, func(q *db.Queries) (err error) {
-		name, err = q.DeleteSCIMTeam(r.Context(), id)
-		return err
+	return h.tx(r.Context(), id, func(q *db.Queries) error {
+		name, err := q.DeleteSCIMTeam(r.Context(), id)
+		if err != nil {
+			return err
+		}
+		return audit.LogTx(r.Context(), q, groupEvent(actionDeleteTeam, id, map[string]any{"name": name}))
 	})
-	if err == nil {
-		h.log(r.Context(), []*audit.Event{groupEvent(actionDeleteTeam, id, map[string]any{"name": name})})
-	}
-	return err
 }
 
 func (h scimGroupHandler) Patch(r *http.Request, id string, operations []scim.PatchOperation) (scim.Resource, error) {
@@ -288,12 +284,11 @@ func (h scimGroupHandler) Patch(r *http.Request, id string, operations []scim.Pa
 			return err
 		}
 		events = append(events, changes...)
-		res, err = groupResource(ctx, q, h.ws, team)
-		return err
+		if res, err = groupResource(ctx, q, h.ws, team); err != nil {
+			return err
+		}
+		return logGroup(ctx, q, events)
 	})
-	if err == nil {
-		h.log(ctx, events)
-	}
 	if err == nil && skipped {
 		return res, planErr
 	}
@@ -383,14 +378,13 @@ func groupEvent(action, target string, details map[string]any) *audit.Event {
 	return &audit.Event{Action: action, Target: target, Details: details}
 }
 
-// log runs after the commit, so a change that rolled back writes no row.
-func (h scimGroupHandler) log(ctx context.Context, events []*audit.Event) {
-	if h.svc.audit == nil {
-		return
-	}
+func logGroup(ctx context.Context, q *db.Queries, events []*audit.Event) error {
 	for _, e := range events {
-		h.svc.audit.Log(ctx, e)
+		if err := audit.LogTx(ctx, q, e); err != nil {
+			return err
+		}
 	}
+	return nil
 }
 
 func groupResource(

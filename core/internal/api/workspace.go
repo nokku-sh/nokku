@@ -73,7 +73,7 @@ func (s *workspaceService) SetEnforceSSO(
 ) (*nokkuv1.SetEnforceSSOResponse, error) {
 	audit.Set(ctx, "enforce_sso", req.GetEnforceSso())
 	var workspace *db.Workspace
-	if err := s.cfg.Conn.TenantTx(ctx, func(q *db.Queries) error {
+	if err := s.cfg.Audit.Tx(ctx, func(q *db.Queries) error {
 		// Locked, so two tabs saving different settings at once keep both.
 		base, err := q.GetWorkspaceForUpdate(ctx)
 		if err != nil {
@@ -119,7 +119,7 @@ func (s *workspaceService) UpdateDaemonDefaults(
 	req *nokkuv1.UpdateDaemonDefaultsRequest,
 ) (*nokkuv1.UpdateDaemonDefaultsResponse, error) {
 	var workspace *db.Workspace
-	if err := s.cfg.Conn.TenantTx(ctx, func(q *db.Queries) error {
+	if err := s.cfg.Audit.Tx(ctx, func(q *db.Queries) error {
 		// Locked, so two tabs saving different settings at once keep both.
 		base, err := q.GetWorkspaceForUpdate(ctx)
 		if err != nil {
@@ -129,7 +129,11 @@ func (s *workspaceService) UpdateDaemonDefaults(
 		mergeSet(base.Settings.ProtoReflect(), (&nokkuv1.WorkspaceSettings{
 			DefaultDaemonConfig: req.GetDefaultDaemonConfig(),
 			SessionIdleTimeout:  req.GetSessionIdleTimeout(),
+			AuditCommandText:    req.AuditCommandText,
 		}).ProtoReflect())
+		if req.AuditCommandText != nil {
+			audit.Set(ctx, "audit_command_text", req.GetAuditCommandText())
+		}
 		workspace, err = q.UpdateWorkspace(ctx, &db.UpdateWorkspaceParams{Settings: base.Settings})
 		return err
 	}); err != nil {
@@ -143,7 +147,7 @@ func (s *workspaceService) SetDefaultSafeguards(
 	req *nokkuv1.SetDefaultSafeguardsRequest,
 ) (*nokkuv1.SetDefaultSafeguardsResponse, error) {
 	var workspace *db.Workspace
-	if err := s.cfg.Conn.TenantTx(ctx, func(q *db.Queries) error {
+	if err := s.cfg.Audit.Tx(ctx, func(q *db.Queries) error {
 		base, err := q.GetWorkspaceForUpdate(ctx)
 		if err != nil {
 			return err

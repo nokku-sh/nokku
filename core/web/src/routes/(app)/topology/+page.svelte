@@ -122,7 +122,7 @@
 </script>
 
 <PageHeader title="Topology" description="Who can log in where, across the whole workspace">
-	<AccessReportMenu />
+	<AccessReportMenu {filter} />
 </PageHeader>
 
 <Tabs.Root value={view} onValueChange={setView}>

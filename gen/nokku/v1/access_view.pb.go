@@ -990,8 +990,10 @@ func (x *AccessMatrixCell) GetLastUsedAt() *timestamppb.Timestamp {
 }
 
 type ExportAccessReportRequest struct {
-	state         protoimpl.MessageState         `protogen:"open.v1"`
-	Format        *ExportAuditLogsRequest_Format `protobuf:"varint,1,opt,name=format,enum=nokku.v1.ExportAuditLogsRequest_Format" json:"format,omitempty"`
+	state  protoimpl.MessageState         `protogen:"open.v1"`
+	Format *ExportAuditLogsRequest_Format `protobuf:"varint,1,opt,name=format,enum=nokku.v1.ExportAuditLogsRequest_Format" json:"format,omitempty"`
+	// Narrows the report. A team as the subject takes the access its members have through it.
+	Filter        *AccessGraphFilter `protobuf:"bytes,2,opt,name=filter" json:"filter,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1031,6 +1033,13 @@ func (x *ExportAccessReportRequest) GetFormat() ExportAuditLogsRequest_Format {
 		return *x.Format
 	}
 	return ExportAuditLogsRequest_FORMAT_UNSPECIFIED
+}
+
+func (x *ExportAccessReportRequest) GetFilter() *AccessGraphFilter {
+	if x != nil {
+		return x.Filter
+	}
+	return nil
 }
 
 type ExportAccessReportResponse struct {
@@ -1169,10 +1178,11 @@ const file_nokku_v1_access_view_proto_rawDesc = "" +
 	"\n" +
 	"expires_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\x12<\n" +
 	"\flast_used_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"lastUsedAt\"h\n" +
+	"lastUsedAt\"\x9d\x01\n" +
 	"\x19ExportAccessReportRequest\x12K\n" +
 	"\x06format\x18\x01 \x01(\x0e2'.nokku.v1.ExportAuditLogsRequest.FormatB\n" +
-	"\xbaH\a\x82\x01\x04\x10\x01 \x00R\x06format\"o\n" +
+	"\xbaH\a\x82\x01\x04\x10\x01 \x00R\x06format\x123\n" +
+	"\x06filter\x18\x02 \x01(\v2\x1b.nokku.v1.AccessGraphFilterR\x06filter\"o\n" +
 	"\x1aExportAccessReportResponse\x12\x12\n" +
 	"\x04data\x18\x01 \x01(\fR\x04data\x12\x1a\n" +
 	"\bfilename\x18\x02 \x01(\tR\bfilename\x12!\n" +
@@ -1238,19 +1248,20 @@ var file_nokku_v1_access_view_proto_depIdxs = []int32{
 	18, // 15: nokku.v1.AccessMatrixCell.expires_at:type_name -> google.protobuf.Timestamp
 	18, // 16: nokku.v1.AccessMatrixCell.last_used_at:type_name -> google.protobuf.Timestamp
 	19, // 17: nokku.v1.ExportAccessReportRequest.format:type_name -> nokku.v1.ExportAuditLogsRequest.Format
-	1,  // 18: nokku.v1.AccessViewService.GetAccessGraph:input_type -> nokku.v1.GetAccessGraphRequest
-	8,  // 19: nokku.v1.AccessViewService.ListAccessGraphTargets:input_type -> nokku.v1.ListAccessGraphTargetsRequest
-	11, // 20: nokku.v1.AccessViewService.GetAccessMatrix:input_type -> nokku.v1.GetAccessMatrixRequest
-	15, // 21: nokku.v1.AccessViewService.ExportAccessReport:input_type -> nokku.v1.ExportAccessReportRequest
-	2,  // 22: nokku.v1.AccessViewService.GetAccessGraph:output_type -> nokku.v1.GetAccessGraphResponse
-	9,  // 23: nokku.v1.AccessViewService.ListAccessGraphTargets:output_type -> nokku.v1.ListAccessGraphTargetsResponse
-	12, // 24: nokku.v1.AccessViewService.GetAccessMatrix:output_type -> nokku.v1.GetAccessMatrixResponse
-	16, // 25: nokku.v1.AccessViewService.ExportAccessReport:output_type -> nokku.v1.ExportAccessReportResponse
-	22, // [22:26] is the sub-list for method output_type
-	18, // [18:22] is the sub-list for method input_type
-	18, // [18:18] is the sub-list for extension type_name
-	18, // [18:18] is the sub-list for extension extendee
-	0,  // [0:18] is the sub-list for field type_name
+	0,  // 18: nokku.v1.ExportAccessReportRequest.filter:type_name -> nokku.v1.AccessGraphFilter
+	1,  // 19: nokku.v1.AccessViewService.GetAccessGraph:input_type -> nokku.v1.GetAccessGraphRequest
+	8,  // 20: nokku.v1.AccessViewService.ListAccessGraphTargets:input_type -> nokku.v1.ListAccessGraphTargetsRequest
+	11, // 21: nokku.v1.AccessViewService.GetAccessMatrix:input_type -> nokku.v1.GetAccessMatrixRequest
+	15, // 22: nokku.v1.AccessViewService.ExportAccessReport:input_type -> nokku.v1.ExportAccessReportRequest
+	2,  // 23: nokku.v1.AccessViewService.GetAccessGraph:output_type -> nokku.v1.GetAccessGraphResponse
+	9,  // 24: nokku.v1.AccessViewService.ListAccessGraphTargets:output_type -> nokku.v1.ListAccessGraphTargetsResponse
+	12, // 25: nokku.v1.AccessViewService.GetAccessMatrix:output_type -> nokku.v1.GetAccessMatrixResponse
+	16, // 26: nokku.v1.AccessViewService.ExportAccessReport:output_type -> nokku.v1.ExportAccessReportResponse
+	23, // [23:27] is the sub-list for method output_type
+	19, // [19:23] is the sub-list for method input_type
+	19, // [19:19] is the sub-list for extension type_name
+	19, // [19:19] is the sub-list for extension extendee
+	0,  // [0:19] is the sub-list for field type_name
 }
 
 func init() { file_nokku_v1_access_view_proto_init() }

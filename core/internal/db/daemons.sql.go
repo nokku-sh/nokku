@@ -416,10 +416,12 @@ SELECT
   target_id, workspace_id, join_token_id, key_thumbprint, version, accepted, config, retire_after, last_seen_at, created_at, updated_at
 FROM
   daemons
+WHERE
+  target_id = ANY ($1::UUID[])
 `
 
-func (q *Queries) ListDaemonsForSync(ctx context.Context) ([]*Daemon, error) {
-	rows, err := q.db.Query(ctx, listDaemonsForSync)
+func (q *Queries) ListDaemonsForSync(ctx context.Context, targetIds []string) ([]*Daemon, error) {
+	rows, err := q.db.Query(ctx, listDaemonsForSync, targetIds)
 	if err != nil {
 		return nil, err
 	}

@@ -48,6 +48,24 @@ FROM
 WHERE
   token_hash = @token_hash;
 
+-- name: HasBrowserSession :one
+-- A step-up replaces the session, the browser stays the same.
+SELECT
+  EXISTS (
+    SELECT
+      1
+    FROM
+      access_tokens
+    WHERE
+      subject_id = @user_id::UUID
+      AND kind = 'user'
+      AND (
+        id = @id
+        OR device_id = sqlc.narg('device_id')::UUID
+      )
+      AND expires_at > NOW()
+  );
+
 -- name: TouchAccessToken :exec
 UPDATE access_tokens
 SET
@@ -66,6 +84,17 @@ WHERE
 DELETE FROM access_tokens
 WHERE
   id = @id;
+
+-- name: DeleteBrowserSessions :exec
+-- A second sign-in in the same browser leaves the first session behind.
+DELETE FROM access_tokens
+WHERE
+  id = @id
+  OR (
+    subject_id = @user_id::UUID
+    AND kind = 'user'
+    AND device_id = sqlc.narg('device_id')::UUID
+  );
 
 -- name: DeleteSubjectTokens :execrows
 -- Drops a pending nk login too, or an old approval still becomes a token.

@@ -27,6 +27,8 @@ const (
 	scimMountPath = "/scim/v2"
 	// Only a group with its members gets big, this fits tens of thousands.
 	maxSCIMBody = 4 << 20
+	// An audit row has to commit within the minute a stream waits before it reads one, see ListAuditLogsAfter.
+	scimTimeout = 30 * time.Second
 	// A server per syncing workspace, so a sync doesn't build one per request.
 	scimServerTTL     = time.Hour
 	scimServerEntries = 10_000
@@ -89,7 +91,8 @@ func (f *SCIMFlow) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ctx := actor.ContextWithPrincipal(r.Context(), p)
+	ctx, cancel := context.WithTimeout(actor.ContextWithPrincipal(r.Context(), p), scimTimeout)
+	defer cancel()
 	r = r.WithContext(ctx)
 	r.URL.Path = "/" + strings.TrimPrefix(strings.TrimPrefix(r.URL.Path, scimMountPath), "/")
 	server.ServeHTTP(w, r)
@@ -125,7 +128,6 @@ func (s *Service) scimProvisionUser(
 	externalID string,
 ) (*db.User, error) {
 	var u *db.User
-	var created, flipped bool
 	err := s.conn.TenantTx(ctx, func(q *db.Queries) (err error) {
 		u, err = q.GetUserByEmail(ctx, email)
 		switch {
@@ -137,42 +139,30 @@ func (s *Service) scimProvisionUser(
 			if err = q.SetUserSCIMManaged(ctx, u.ID); err != nil {
 				return err
 			}
-			created = true
 			if !active {
 				if u, err = s.scimSetActive(ctx, q, u.ID, false); err != nil {
 					return err
 				}
 			}
+			if err = recordTx(ctx, q, event{
+				Action: actionUserCreated, Kind: actor.KindUser, Method: MethodSCIM, UserID: u.ID, Email: u.Email,
+			}); err != nil {
+				return err
+			}
 		case err != nil:
 			return err
 		case u.Active != active:
-			if !active {
-				if err := keepOwner(ctx, q, u.ID); err != nil {
-					return err
-				}
-			}
 			if u, err = s.scimSetActive(ctx, q, u.ID, active); err != nil {
 				return err
 			}
-			flipped = true
+			if err = recordActive(ctx, q, u); err != nil {
+				return err
+			}
 		}
 		return linkSCIM(ctx, q, u.ID, externalID)
 	})
 	if err != nil {
 		return nil, scimUserError(mapUserError(err))
-	}
-	if created {
-		s.record(ctx, event{
-			Action: actionUserCreated, Kind: actor.KindUser, Method: MethodSCIM, UserID: u.ID, Email: u.Email,
-		})
-	}
-	if flipped {
-		s.recordActive(ctx, u)
-	}
-	if !u.Active {
-		if _, err := s.revokeSubject(ctx, u.ID); err != nil {
-			return nil, err
-		}
 	}
 	return u, nil
 }
@@ -207,12 +197,12 @@ func scimUserError(err error) error {
 	return err
 }
 
-func (s *Service) recordActive(ctx context.Context, u *db.User) {
+func recordActive(ctx context.Context, q *db.Queries, u *db.User) error {
 	a := actionUserDeactivated
 	if u.Active {
 		a = actionUserActivated
 	}
-	s.record(ctx, event{Action: a, Kind: actor.KindUser, Method: MethodSCIM, UserID: u.ID, Email: u.Email})
+	return recordTx(ctx, q, event{Action: a, Kind: actor.KindUser, Method: MethodSCIM, UserID: u.ID, Email: u.Email})
 }
 
 // linkSCIM replaces the stored id, IdP migrations change it.
@@ -236,7 +226,7 @@ func keepOwner(ctx context.Context, q *db.Queries, userID string) error {
 	if owner.ID == userID {
 		return scimerrors.ScimError{
 			Status: http.StatusConflict,
-			Detail: "the workspace owner cannot be deactivated, deprovisioned or renamed, transfer ownership first",
+			Detail: "the workspace owner cannot be deactivated or deprovisioned, transfer ownership first",
 		}
 	}
 	return nil
@@ -246,8 +236,20 @@ func keepOwner(ctx context.Context, q *db.Queries, userID string) error {
 // people leave. It switches on only what it switched off, so it never undoes an admin's emergency brake.
 func (s *Service) scimSetActive(ctx context.Context, q *db.Queries, userID string, active bool) (*db.User, error) {
 	u, err := q.GetUser(ctx, userID)
-	if err != nil || u.Active == active {
+	if err != nil {
+		return nil, err
+	}
+	if u.Active == active {
+		if !active {
+			// A sign-in that ran beside the switch-off may have left a session.
+			_, err = q.DeleteSubjectTokens(ctx, userID)
+		}
 		return u, err
+	}
+	if !active {
+		if err = keepOwner(ctx, q, userID); err != nil {
+			return nil, err
+		}
 	}
 	if active && !u.ScimDeactivated {
 		return nil, scimerrors.ScimError{
@@ -261,34 +263,29 @@ func (s *Service) scimSetActive(ctx context.Context, q *db.Queries, userID strin
 	if err = q.MarkUserSCIMDeactivated(ctx, userID); err != nil {
 		return nil, err
 	}
+	if _, err = q.DeleteSubjectTokens(ctx, userID); err != nil {
+		return nil, err
+	}
 	u.ScimDeactivated = true
 	return u, nil
 }
 
 // scimDeprovisionUser keeps the data for a re-assignment.
 func (s *Service) scimDeprovisionUser(ctx context.Context, u *db.User) error {
-	var after *db.User
-	err := s.conn.TenantTx(ctx, func(q *db.Queries) (err error) {
-		if err := keepOwner(ctx, q, u.ID); err != nil {
-			return err
-		}
-		if after, err = s.scimSetActive(ctx, q, u.ID, false); err != nil {
+	return s.conn.TenantTx(ctx, func(q *db.Queries) error {
+		after, err := s.scimSetActive(ctx, q, u.ID, false)
+		if err != nil {
 			return err
 		}
 		if err := q.SetUserSCIMExternalID(ctx, &db.SetUserSCIMExternalIDParams{ID: u.ID}); err != nil {
 			return err
 		}
-		_, err = q.DeleteSubjectTokens(ctx, u.ID)
-		return err
+		// IdPs PATCH an account off and delete it later, one deactivation.
+		if after.Active == u.Active {
+			return nil
+		}
+		return recordActive(ctx, q, after)
 	})
-	if err != nil {
-		return err
-	}
-	// IdPs PATCH an account off and delete it later, one deactivation.
-	if after.Active != u.Active {
-		s.recordActive(ctx, after)
-	}
-	return nil
 }
 
 func writeScimError(w http.ResponseWriter, e scimerrors.ScimError) {

@@ -69,7 +69,7 @@ func TestFreshSignInMatrix(t *testing.T) {
 	// The workspace is shared, the login page of later tests must not offer it.
 	t.Cleanup(func() {
 		ctx := actor.WithWorkspace(context.WithoutCancel(t.Context()), testWorkspace)
-		require.NoError(t, cfg.IAM.DeleteSSOProvider(ctx, providerID))
+		require.NoError(t, cfg.IAM.DeleteSSOProvider(ctx, cfg.Conn.Tenant(), providerID))
 	})
 	sa, err := nokkuv1connect.NewServiceAccountServiceClient(rpc(browserSession(t, cfg, admin, 0))).
 		CreateServiceAccount(t.Context(), &nokkuv1.CreateServiceAccountRequest{Name: new(uniq("sa"))})

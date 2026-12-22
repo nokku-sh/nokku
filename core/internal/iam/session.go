@@ -61,11 +61,11 @@ type TokenParams struct {
 }
 
 // IssueToken is for machines, a person's token goes through IssueSignIn.
-func (s *Service) IssueToken(ctx context.Context, p TokenParams) (*db.AccessToken, string, error) {
+func (s *Service) IssueToken(ctx context.Context, q *db.Queries, p TokenParams) (*db.AccessToken, string, error) {
 	if p.Kind == actor.KindUser || p.Kind == actor.KindCLI {
 		return nil, "", errors.New("iam: a person's token comes from IssueSignIn")
 	}
-	return s.issue(ctx, s.conn.Tenant(), p)
+	return s.issue(ctx, q, p)
 }
 
 // IssueSignIn is the one way a person gets a token, in a browser or in nk.
@@ -172,13 +172,20 @@ func (s *Service) completeLogin(ctx context.Context, u *db.User, method Method) 
 	return cookies, nil
 }
 
+// StillSignedIn tells if the browser that tok came from still has a session for the same person.
+func (s *Service) StillSignedIn(ctx context.Context, tok *db.AccessToken) (bool, error) {
+	return s.conn.Tenant().HasBrowserSession(ctx, &db.HasBrowserSessionParams{
+		UserID: deref(tok.UserID), ID: tok.ID, DeviceID: tok.DeviceID,
+	})
+}
+
 // IssueDaemonSession replaces earlier sessions and does not expire. A deleted
 // daemon's next sync removes it, or the expiry the delete set does.
 func (s *Service) IssueDaemonSession(ctx context.Context, daemonID, binding string) (string, error) {
-	if _, err := s.revokeSubject(ctx, daemonID); err != nil {
+	if _, err := s.conn.Tenant().DeleteSubjectTokens(ctx, daemonID); err != nil {
 		return "", err
 	}
-	_, token, err := s.IssueToken(ctx, TokenParams{
+	_, token, err := s.IssueToken(ctx, s.conn.Tenant(), TokenParams{
 		SubjectID:      daemonID,
 		Kind:           actor.KindDaemon,
 		Method:         MethodDevice,
@@ -310,15 +317,13 @@ func (s *Service) Logout(ctx context.Context, header http.Header, procedure stri
 	if p.Kind != actor.KindUser && p.Kind != actor.KindCLI {
 		return nil
 	}
-	if err := s.conn.Tenant().DeleteAccessToken(ctx, tok.ID); err != nil {
+	if err := s.conn.Tenant().DeleteBrowserSessions(ctx, &db.DeleteBrowserSessionsParams{
+		ID: tok.ID, UserID: p.ID, DeviceID: tok.DeviceID,
+	}); err != nil {
 		return err
 	}
 	s.record(ctx, event{Action: actionSessionRevoked, Kind: p.Kind, Method: Method(tok.Method), UserID: p.ID})
 	return nil
-}
-
-func (s *Service) revokeSubject(ctx context.Context, subjectID string) (int64, error) {
-	return s.conn.Tenant().DeleteSubjectTokens(ctx, subjectID)
 }
 
 // DeleteOwnSession only reaches the caller's own sessions. It forgets the

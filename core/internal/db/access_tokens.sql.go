@@ -138,6 +138,29 @@ func (q *Queries) DeleteAccessToken(ctx context.Context, id string) error {
 	return err
 }
 
+const deleteBrowserSessions = `-- name: DeleteBrowserSessions :exec
+DELETE FROM access_tokens
+WHERE
+  id = $1
+  OR (
+    subject_id = $2::UUID
+    AND kind = 'user'
+    AND device_id = $3::UUID
+  )
+`
+
+type DeleteBrowserSessionsParams struct {
+	ID       string  `json:"id"`
+	UserID   string  `json:"userId"`
+	DeviceID *string `json:"deviceId"`
+}
+
+// A second sign-in in the same browser leaves the first session behind.
+func (q *Queries) DeleteBrowserSessions(ctx context.Context, arg *DeleteBrowserSessionsParams) error {
+	_, err := q.db.Exec(ctx, deleteBrowserSessions, arg.ID, arg.UserID, arg.DeviceID)
+	return err
+}
+
 const deleteExpiredAccessTokens = `-- name: DeleteExpiredAccessTokens :execrows
 DELETE FROM access_tokens
 WHERE
@@ -282,6 +305,38 @@ func (q *Queries) GetAccessToken(ctx context.Context, tokenHash crypto.HashedTok
 		&i.CreatedAt,
 	)
 	return &i, err
+}
+
+const hasBrowserSession = `-- name: HasBrowserSession :one
+SELECT
+  EXISTS (
+    SELECT
+      1
+    FROM
+      access_tokens
+    WHERE
+      subject_id = $1::UUID
+      AND kind = 'user'
+      AND (
+        id = $2
+        OR device_id = $3::UUID
+      )
+      AND expires_at > NOW()
+  )
+`
+
+type HasBrowserSessionParams struct {
+	UserID   string  `json:"userId"`
+	ID       string  `json:"id"`
+	DeviceID *string `json:"deviceId"`
+}
+
+// A step-up replaces the session, the browser stays the same.
+func (q *Queries) HasBrowserSession(ctx context.Context, arg *HasBrowserSessionParams) (bool, error) {
+	row := q.db.QueryRow(ctx, hasBrowserSession, arg.UserID, arg.ID, arg.DeviceID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const listSCIMTokens = `-- name: ListSCIMTokens :many

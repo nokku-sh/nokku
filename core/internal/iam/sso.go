@@ -73,16 +73,7 @@ func (s *Service) loginProvider(ctx context.Context, providerID string) (*SSOPro
 	return p, nil
 }
 
-func (s *Service) PutSSOProvider(ctx context.Context, p SSOProvider) (*SSOProvider, error) {
-	var out *SSOProvider
-	err := s.conn.TenantTx(ctx, func(q *db.Queries) (err error) {
-		out, err = s.putSSOProvider(ctx, q, p)
-		return err
-	})
-	return out, err
-}
-
-func (s *Service) putSSOProvider(ctx context.Context, q *db.Queries, p SSOProvider) (*SSOProvider, error) {
+func (s *Service) PutSSOProvider(ctx context.Context, q *db.Queries, p SSOProvider) (*SSOProvider, error) {
 	var prev *SSOProvider
 	row, err := q.GetSSOProvider(ctx, p.ProviderID)
 	switch {
@@ -130,20 +121,15 @@ func (s *Service) putSSOProvider(ctx context.Context, q *db.Queries, p SSOProvid
 	return s.ssoProviderFromRow(row)
 }
 
-func (s *Service) DeleteSSOProvider(ctx context.Context, providerID string) error {
-	return s.conn.TenantTx(ctx, func(q *db.Queries) error {
-		if err := keepSSOProvider(ctx, q, providerID); err != nil {
-			return err
-		}
-		n, err := q.DeleteSSOProvider(ctx, providerID)
-		if err != nil {
-			return err
-		}
-		if n == 0 {
-			return ErrNotFound
-		}
-		return nil
-	})
+func (s *Service) DeleteSSOProvider(ctx context.Context, q *db.Queries, providerID string) error {
+	if err := keepSSOProvider(ctx, q, providerID); err != nil {
+		return err
+	}
+	n, err := q.DeleteSSOProvider(ctx, providerID)
+	if err == nil && n == 0 {
+		return ErrNotFound
+	}
+	return err
 }
 
 // keepSSOProvider refuses to drop the last provider of enforced SSO. The lock

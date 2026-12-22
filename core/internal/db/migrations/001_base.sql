@@ -698,6 +698,7 @@ CREATE TRIGGER notify_state_change
 AFTER
 UPDATE OF settings ON workspaces FOR EACH ROW WHEN (
   OLD.settings -> 'session_idle_timeout' IS DISTINCT FROM NEW.settings -> 'session_idle_timeout'
+  OR OLD.settings -> 'audit_command_text' IS DISTINCT FROM NEW.settings -> 'audit_command_text'
 )
 EXECUTE FUNCTION notify_state_change ();
 

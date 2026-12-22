@@ -23,8 +23,9 @@
 	const deleteAccount = user.deleteAccount();
 	const requestEmailChange = user.requestEmailChange();
 	const creds = credentials.all();
-	// An identity provider owns the name and address of the accounts it signs in or provisions.
-	const managed = $derived(!!me.data?.scimManaged || !!creds.data?.oidcIdentities.length);
+	// Single sign-on brings the name and address along. SCIM only sends the name.
+	const signsInWithSSO = $derived(!!creds.data?.oidcIdentities.length);
+	const nameManaged = $derived(!!me.data?.scimManaged || signsInWithSSO);
 	const isOwner = $derived(me.data?.role === WorkspaceRole.OWNER);
 
 	let emailOpen = $state(false);
@@ -62,11 +63,11 @@
 					id="profile-name"
 					bind:value={model.name}
 					placeholder="Ada Lovelace"
-					readonly={managed}
+					readonly={nameManaged}
 					oninput={() => autoSave.save()}
 				/>
 				<Field.Description>
-					{managed
+					{nameManaged
 						? 'Your identity provider owns this name. Change it there.'
 						: 'Shown to your teammates and in the audit log.'}
 				</Field.Description>
@@ -76,14 +77,14 @@
 				<InputGroup.Root>
 					<InputGroup.Addon><Mail /></InputGroup.Addon>
 					<InputGroup.Input id="profile-email" value={model.email} readonly />
-					{#if !managed}
+					{#if !signsInWithSSO}
 						<InputGroup.Addon align="inline-end">
 							<InputGroup.Button onclick={() => (emailOpen = true)}>Change</InputGroup.Button>
 						</InputGroup.Addon>
 					{/if}
 				</InputGroup.Root>
 				<Field.Description>
-					{managed
+					{signsInWithSSO
 						? 'Your identity provider owns this address. Change it there.'
 						: 'Your sign-in email. A change needs a click in the new inbox.'}
 				</Field.Description>

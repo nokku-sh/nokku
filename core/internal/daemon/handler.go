@@ -46,8 +46,7 @@ func (p *Pool) Connect(
 	}
 
 	conn := p.registerDaemon(ctx, daemonID, daemon.Daemon.WorkspaceID)
-	// The next pass works out what this daemon should hold. Its first heartbeat says what it has.
-	p.mark(daemon.Daemon.WorkspaceID)
+	p.join(conn)
 	p.markSeen(ctx, daemonID)
 	defer p.markSeen(context.WithoutCancel(ctx), daemonID)
 	defer p.unregisterDaemon(daemonID, conn)

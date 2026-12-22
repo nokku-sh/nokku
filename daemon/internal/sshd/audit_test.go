@@ -19,6 +19,8 @@ import (
 	"github.com/stretchr/testify/require"
 	"golang.org/x/crypto/ssh"
 
+	nokkuv1 "github.com/nokku-sh/nokku/gen/nokku/v1"
+
 	"github.com/nokku-sh/nokku/daemon/internal/report"
 )
 
@@ -170,17 +172,13 @@ func TestConnectionIsReported(t *testing.T) {
 	addr, closeFn := startTestServerOpts(t, ca, func(s *Server) { s.reports = spool })
 	defer closeFn()
 
-	_, err := dial(t, addr, currentUser(t), userCert(t, ca, "some-other-principal"))
-	require.Error(t, err)
-	events, _ := spool.Next()
-	require.Empty(t, events, "a refused login is no connection")
-
+	var events []report.Event
 	client, err := dial(t, addr, currentUser(t), userCert(t, ca, testPrincipal))
 	require.NoError(t, err)
 	require.Eventually(t, func() bool { events, _ = spool.Next(); return len(events) == 1 },
 		5*time.Second, 10*time.Millisecond, "the login was not put down")
 	opened := events[0]
-	assert.False(t, opened.Closed)
+	assert.Equal(t, nokkuv1.ConnectionEventKind_CONNECTION_EVENT_KIND_OPEN, opened.Kind)
 	assert.Equal(t, testPrincipal, opened.Principal)
 	assert.Equal(t, "test-user", opened.KeyID, "the key id the CA signed")
 	assert.Equal(t, client.LocalAddr().String(), opened.Remote)
@@ -190,8 +188,110 @@ func TestConnectionIsReported(t *testing.T) {
 	require.NoError(t, client.Close())
 	require.Eventually(t, func() bool { events, _ = spool.Next(); return len(events) == 2 },
 		5*time.Second, 10*time.Millisecond, "the end of the connection was not put down")
-	assert.True(t, events[1].Closed)
+	assert.Equal(t, nokkuv1.ConnectionEventKind_CONNECTION_EVENT_KIND_CLOSE, events[1].Kind)
 	assert.Equal(t, opened.ConnectionID, events[1].ConnectionID, "both ends go by one id")
+}
+
+func reported(t *testing.T, spool *report.Spool, kind nokkuv1.ConnectionEventKind, n int) []report.Event {
+	t.Helper()
+	var found []report.Event
+	require.Eventually(t, func() bool {
+		events, _ := spool.Next()
+		found = slices.DeleteFunc(events, func(e report.Event) bool { return e.Kind != kind })
+		return len(found) >= n
+	}, 5*time.Second, 10*time.Millisecond, "%s was not put down", kind)
+	return found
+}
+
+func TestWhatAConnectionDoesIsReported(t *testing.T) {
+	const command = nokkuv1.ConnectionEventKind_CONNECTION_EVENT_KIND_COMMAND
+	ca := newTestCA(t)
+	spool := report.Open(filepath.Join(t.TempDir(), "connections.jsonl"))
+	var srv *Server
+	addr, closeFn := startTestServerOpts(t, ca, func(s *Server) { s.reports, srv = spool, s })
+	defer closeFn()
+	client, err := dial(t, addr, currentUser(t), userCert(t, ca, testPrincipal))
+	require.NoError(t, err)
+	defer client.Close()
+	run := func(cmd string) {
+		sess, sessErr := client.NewSession()
+		require.NoError(t, sessErr)
+		require.NoError(t, sess.Run(cmd))
+	}
+
+	run("echo hunter2 >/dev/null")
+	ran := reported(t, spool, command, 1)
+	assert.Empty(t, ran[0].Detail, "the text left the server though the workspace did not ask for it")
+	assert.Equal(t, testPrincipal, ran[0].Principal)
+	opened := reported(t, spool, nokkuv1.ConnectionEventKind_CONNECTION_EVENT_KIND_OPEN, 1)
+	assert.Equal(t, opened[0].ConnectionID, ran[0].ConnectionID)
+
+	a := testAccess(t, ca)
+	a.CommandText = true
+	a.DaemonConfig = &nokkuv1.DaemonConfig{RecordSessions: new(false)}
+	srv.SetAccess(a)
+	run("echo wanted >/dev/null")
+	assert.Equal(t, "echo wanted >/dev/null", reported(t, spool, command, 2)[1].Detail)
+
+	sess, err := client.NewSession()
+	require.NoError(t, err)
+	require.NoError(t, sess.Shell())
+	_ = sess.Close()
+	assert.Empty(t, reported(t, spool, nokkuv1.ConnectionEventKind_CONNECTION_EVENT_KIND_SHELL, 1)[0].Detail)
+	assert.Len(t, reported(t, spool, command, 2), 2, "a shell is no command")
+
+	echo := testEchoServer(t)
+	defer echo.Close()
+	forward, err := client.Dial("tcp", echo.Addr().String())
+	require.NoError(t, err)
+	_ = forward.Close()
+	out := reported(t, spool, nokkuv1.ConnectionEventKind_CONNECTION_EVENT_KIND_FORWARD, 1)
+	assert.Equal(t, echo.Addr().String(), out[0].Detail)
+
+	ln, err := client.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	in := reported(t, spool, nokkuv1.ConnectionEventKind_CONNECTION_EVENT_KIND_REMOTE_FORWARD, 1)
+	assert.Equal(t, ln.Addr().String(), in[0].Detail)
+	_ = ln.Close()
+
+	sc, err := sftp.NewClient(client)
+	require.NoError(t, err)
+	_ = sc.Close()
+	reported(t, spool, nokkuv1.ConnectionEventKind_CONNECTION_EVENT_KIND_FILE_TRANSFER, 1)
+}
+
+// Anyone can present a certificate they made up. Only one the CA signed may reach the workspace's log.
+func TestOnlyARefusalOfOurOwnCertificateIsReported(t *testing.T) {
+	ca := newTestCA(t)
+	spool := report.Open(filepath.Join(t.TempDir(), "connections.jsonl"))
+	addr, closeFn := startTestServerOpts(t, ca, func(s *Server) { s.reports = spool })
+	defer closeFn()
+	refused := func(auth ssh.AuthMethod) {
+		t.Helper()
+		_, err := dial(t, addr, currentUser(t), auth)
+		require.Error(t, err)
+	}
+	refused(userCert(t, newTestCA(t), testPrincipal))
+	// It names our CA, but was changed after the CA signed it.
+	var forged *ssh.Certificate
+	auth := userCertOpts(t, ca, func(c *ssh.Certificate) { forged = c }, testPrincipal)
+	forged.KeyId = "someone-else"
+	refused(auth)
+	events, _ := spool.Next()
+	require.Empty(t, events, "a certificate the CA never signed was reported")
+
+	refused(userCert(t, ca, "some-other-principal"))
+	refused(userCertOpts(t, ca, func(c *ssh.Certificate) { c.ValidAfter, c.ValidBefore = 1, 2 }, testPrincipal))
+	refused(userCertOpts(t, ca, func(c *ssh.Certificate) {
+		c.CriticalOptions = map[string]string{"source-address": "203.0.113.0/24,198.51.100.7"}
+	}, testPrincipal))
+	got := reported(t, spool, nokkuv1.ConnectionEventKind_CONNECTION_EVENT_KIND_REFUSED, 3)
+	assert.Len(t, got, 3)
+	assert.Contains(t, got[2].Detail, "not valid from this address")
+	assert.Equal(t, "some-other-principal", got[0].Principal)
+	assert.Contains(t, got[0].Detail, "certificate presented for")
+	assert.Equal(t, "test-user", got[1].KeyID)
+	assert.Contains(t, got[1].Detail, "expired")
 }
 
 func (v versionLine) ClientVersion() []byte { return []byte(v.line) }

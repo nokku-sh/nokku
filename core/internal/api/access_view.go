@@ -8,12 +8,17 @@ import (
 	"slices"
 	"time"
 
+	"connectrpc.com/connect/v2"
+
 	nokkuv1 "github.com/nokku-sh/nokku/gen/nokku/v1"
 
 	"github.com/nokku-sh/nokku/core/internal/access"
 	"github.com/nokku-sh/nokku/core/internal/app"
 	"github.com/nokku-sh/nokku/core/internal/db"
 )
+
+// The report is built in memory, and one workspace must not use up the core's.
+const maxReportRows = 100_000
 
 type accessViewService struct {
 	cfg *app.Config
@@ -152,9 +157,22 @@ func (s *accessViewService) ExportAccessReport(
 	ctx context.Context,
 	req *nokkuv1.ExportAccessReportRequest,
 ) (*nokkuv1.ExportAccessReportResponse, error) {
-	rows, err := s.cfg.Conn.Tenant().ListAccessReport(ctx)
+	filter := cmp.Or(req.GetFilter(), &nokkuv1.AccessGraphFilter{})
+	rows, err := s.cfg.Conn.Tenant().ListAccessReport(ctx, &db.ListAccessReportParams{
+		SubjectID: filter.SubjectId,
+		TargetID:  filter.TargetId,
+		Username:  filter.Username,
+		Tag:       filter.Tag,
+		MaxRows:   maxReportRows + 1,
+	})
 	if err != nil {
 		return nil, err
+	}
+	if len(rows) > maxReportRows {
+		return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Sprintf(
+			"the report has more than %d rows, narrow it to a person, a team, a server or a tag on the Topology page",
+			maxReportRows,
+		))
 	}
 	data, err := access.Report(rows, req.GetFormat())
 	if err != nil {

@@ -97,7 +97,7 @@ func (n *nkSync) grant(t *testing.T, accountID, userID string) {
 func (n *nkSync) revoke(t *testing.T, accountID, userID string) {
 	t.Helper()
 	targetID, username := n.account(t, accountID)
-	revokeAccount(t, n.accounts, targetID, username, nokkuv1.SubjectKind_SUBJECT_KIND_USER, userID)
+	revokeAccount(t, n.accounts, targetID, username, userID)
 }
 
 // person is a member and the nk session that signs for them.

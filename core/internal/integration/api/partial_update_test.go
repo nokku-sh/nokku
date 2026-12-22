@@ -422,6 +422,7 @@ func partialWorkspace(t *testing.T, cfg *app.Config, srv *httptest.Server) []par
 				{"session_idle_timeout", defaults(&nokkuv1.UpdateDaemonDefaultsRequest{
 					SessionIdleTimeout: durationpb.New(20 * time.Minute),
 				})},
+				{"audit_command_text", defaults(&nokkuv1.UpdateDaemonDefaultsRequest{AuditCommandText: new(true)})},
 				{"nothing", defaults(&nokkuv1.UpdateDaemonDefaultsRequest{})},
 			},
 		},

@@ -84,6 +84,10 @@ func TestServerSourceAddress(t *testing.T) {
 	must.NoError(err, "dial from allowed source")
 	_ = client.Close()
 
+	client, err = dial(t, addr, currentUser(t), withSource("203.0.113.0/24,127.0.0.1"))
+	must.NoError(err, "dial from the second allowed source")
+	_ = client.Close()
+
 	_, err = dial(t, addr, currentUser(t), withSource("203.0.113.0/24"))
 	is.Error(err, "dial from disallowed source succeeded")
 }

@@ -52,10 +52,11 @@ func (s *joinTokenService) CreateJoinToken(
 	params.TokenHash = hash
 
 	var created *db.JoinToken
-	err := s.cfg.Conn.TenantTx(ctx, func(q *db.Queries) (err error) {
+	err := s.cfg.Audit.Tx(ctx, func(q *db.Queries) (err error) {
 		if created, err = q.CreateJoinToken(ctx, params); err != nil {
 			return err
 		}
+		audit.SetTarget(ctx, created.ID)
 		if err = addJoinTokenGrants(ctx, q, created.ID, req.GetGrants()); db.IsForeignKeyViolation(err) {
 			return connect.NewError(connect.CodeInvalidArgument, "a grant names a subject that does not exist")
 		}
@@ -64,7 +65,6 @@ func (s *joinTokenService) CreateJoinToken(
 	if err != nil {
 		return nil, err
 	}
-	audit.SetTarget(ctx, created.ID)
 	out := created.ToProto()
 	out.Grants = req.GetGrants()
 	return &nokkuv1.CreateJoinTokenResponse{
@@ -114,7 +114,9 @@ func (s *joinTokenService) DeleteJoinToken(
 	ctx context.Context,
 	req *nokkuv1.DeleteJoinTokenRequest,
 ) (*nokkuv1.DeleteJoinTokenResponse, error) {
-	if err := s.cfg.Conn.Tenant().DeleteJoinToken(ctx, req.GetId()); err != nil {
+	if err := s.cfg.Audit.Tx(ctx, func(q *db.Queries) error {
+		return q.DeleteJoinToken(ctx, req.GetId())
+	}); err != nil {
 		return nil, err
 	}
 	return &nokkuv1.DeleteJoinTokenResponse{}, nil

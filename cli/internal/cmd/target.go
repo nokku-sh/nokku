@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"bufio"
 	"cmp"
 	"context"
 	"errors"
@@ -13,10 +14,12 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"text/tabwriter"
 	"time"
 
 	connectrpc "connectrpc.com/connect/v2"
 	"github.com/urfave/cli/v3"
+	"golang.org/x/term"
 
 	"github.com/nokku-sh/nokku/cli/internal/client"
 	"github.com/nokku-sh/nokku/cli/internal/manual"
@@ -81,9 +84,11 @@ func syncCMD() *cli.Command {
 					"Your own ssh checks the host, then the key it shows is pinned",
 			},
 			&cli.BoolFlag{
-				Name:  "stale",
-				Usage: "Refresh every server set up with nk sync that was last synced before the CA was rotated",
+				Name: "stale",
+				Usage: "Refresh every server set up with nk sync that was last synced before the CA was rotated, " +
+					"after showing them",
 			},
+			&cli.BoolFlag{Name: "yes", Usage: "With --stale, go on without asking"},
 			jsonFlag,
 		},
 		Action: targetSync,
@@ -93,6 +98,9 @@ func syncCMD() *cli.Command {
 func targetSync(ctx context.Context, cmd *cli.Command) error {
 	if cmd.Bool("stale") {
 		return syncStale(ctx, cmd)
+	}
+	if cmd.Bool("yes") {
+		return errors.New("--yes only goes with --stale")
 	}
 	at, err := remoteArg(cmd)
 	if err != nil {
@@ -133,16 +141,22 @@ func syncStale(ctx context.Context, cmd *cli.Command) error {
 	if ca == nil {
 		return errors.New("the core sent no certificate authority")
 	}
-	var behind []string
-	for _, t := range targets {
-		if t.Behind(*ca) {
-			behind = append(behind, t.Name)
+	behind := slices.DeleteFunc(slices.Clone(targets), func(t state.Target) bool { return !t.Behind(*ca) })
+	if len(behind) > 0 && !cmd.Bool("yes") {
+		var added map[string]string
+		if added, err = c.CreatorNames(ctx, behind); err != nil {
+			return fmt.Errorf("looking up who added the servers: %w", err)
+		}
+		// On stderr, stdout may carry JSON.
+		printStale(os.Stderr, behind, added)
+		if err = confirmStale(os.Stdin, term.IsTerminal(int(os.Stdin.Fd()))); err != nil {
+			return err
 		}
 	}
 	var failed []string
 	synced := 0
-	for i, name := range behind {
-		// On stderr, stdout may carry JSON.
+	for i, t := range behind {
+		name := t.Name
 		fmt.Fprintf(os.Stderr, "%s\n", ui.Bold(fmt.Sprintf("%s, %d of %d", name, i+1, len(behind))))
 		if err = syncHost(ctx, cmd, c, targets, ca, remote{host: name}); err != nil {
 			if ctx.Err() != nil {
@@ -160,6 +174,32 @@ func syncStale(ctx context.Context, cmd *cli.Command) error {
 	}
 	if synced == 0 && !cmd.Bool(jsonFlag.Name) {
 		fmt.Println("No server missed a rollover.")
+	}
+	return nil
+}
+
+// printStale shows where the run goes. An editor picks the addresses, only the operator knows which hosts are theirs.
+func printStale(w io.Writer, targets []state.Target, added map[string]string) {
+	fmt.Fprintln(w, "nk logs in to these servers as root and makes each trust the new Nokku CA:")
+	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+	for _, t := range targets {
+		at := "no address"
+		if len(t.Endpoints) > 0 {
+			at = t.Endpoints[0]
+		}
+		fmt.Fprintf(tw, "  %s\t%s\tadded by %s\n", t.Name, at, cmp.Or(added[t.CreatedBy], "someone who is gone"))
+	}
+	_ = tw.Flush()
+}
+
+func confirmStale(in io.Reader, terminal bool) error {
+	if !terminal {
+		return errors.New("nothing was changed. Without a terminal to ask on, check the list and pass --yes")
+	}
+	fmt.Fprint(os.Stderr, "Are these all your servers? [y/N] ")
+	answer, _ := bufio.NewReader(in).ReadString('\n')
+	if !slices.Contains([]string{"y", "yes"}, strings.ToLower(strings.TrimSpace(answer))) {
+		return errors.New("nothing was changed")
 	}
 	return nil
 }

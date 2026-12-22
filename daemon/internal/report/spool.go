@@ -9,8 +9,12 @@ import (
 	"log/slog"
 	"os"
 	"slices"
+	"strings"
 	"sync"
 	"time"
+	"uuid"
+
+	nokkuv1 "github.com/nokku-sh/nokku/gen/nokku/v1"
 )
 
 const (
@@ -19,19 +23,24 @@ const (
 	// maxEvents is what the spool holds while the core is away, a few megabytes. Past it new events are dropped
 	// and counted, the server's own log still has them.
 	maxEvents = 10_000
+	// A client picks the length of most of these, and a report has to fit in one message.
+	maxField  = 256
+	maxDetail = 1024
 )
 
-// Event is one end of an SSH connection, its open or its close.
+// Event is something an SSH connection did.
 type Event struct {
-	// The same for both ends of a connection.
-	ConnectionID string    `json:"connection_id"`
-	Closed       bool      `json:"closed,omitzero"`
-	Time         time.Time `json:"time"`
-	Principal    string    `json:"principal"`
-	KeyID        string    `json:"key_id,omitzero"`
-	Remote       string    `json:"remote,omitzero"`
-	Client       string    `json:"client,omitzero"`
-	Relayed      bool      `json:"relayed,omitzero"`
+	ID string `json:"id"`
+	// The same for all events of a connection.
+	ConnectionID string                      `json:"connection_id"`
+	Kind         nokkuv1.ConnectionEventKind `json:"kind"`
+	Time         time.Time                   `json:"time"`
+	Principal    string                      `json:"principal"`
+	KeyID        string                      `json:"key_id,omitzero"`
+	Remote       string                      `json:"remote,omitzero"`
+	Client       string                      `json:"client,omitzero"`
+	Relayed      bool                        `json:"relayed,omitzero"`
+	Detail       string                      `json:"detail,omitzero"`
 }
 
 // Spool holds events in memory and in a file with one event per line, so a restart loses none. It is not synced
@@ -62,14 +71,32 @@ func Open(path string) *Spool {
 	return s
 }
 
+// room is how full the spool may be for an event to get in. A loop of commands leaves room for who connected, and
+// a refusal, which takes no login, leaves room for both.
+func room(kind nokkuv1.ConnectionEventKind) int {
+	if kind == nokkuv1.ConnectionEventKind_CONNECTION_EVENT_KIND_OPEN ||
+		kind == nokkuv1.ConnectionEventKind_CONNECTION_EVENT_KIND_CLOSE {
+		return maxEvents
+	}
+	if kind == nokkuv1.ConnectionEventKind_CONNECTION_EVENT_KIND_REFUSED {
+		return maxEvents / 4
+	}
+	return maxEvents / 2
+}
+
 // Add never blocks on the core and never fails a login.
 func (s *Spool) Add(e Event) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if len(s.events) >= maxEvents {
+	if len(s.events) >= room(e.Kind) {
 		s.dropped++
 		return
 	}
+	e.ID = uuid.NewV7().String()
+	for _, field := range []*string{&e.Principal, &e.KeyID, &e.Remote, &e.Client} {
+		*field = cut(*field, maxField)
+	}
+	e.Detail = cut(e.Detail, maxDetail)
 	s.events = append(s.events, e)
 	if err := s.appendLine(e); err != nil {
 		slog.Warn("connection report not saved, a restart would lose it", "error", err)
@@ -115,6 +142,15 @@ func (s *Spool) Done(n int, dropped uint32) {
 	if err != nil {
 		slog.Warn("connection reports not saved, a restart sends some again", "error", err)
 	}
+}
+
+// cut leaves a mark, or a shortened command could read like another one.
+func cut(s string, limit int) string {
+	const mark = "..."
+	if len(s) > limit {
+		s = s[:limit-len(mark)] + mark
+	}
+	return strings.ToValidUTF8(s, "")
 }
 
 func (s *Spool) appendLine(e Event) error {

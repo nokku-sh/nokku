@@ -42,9 +42,6 @@ func (s *Service) RequestEmailChange(
 	if err = emailverify.Verify(ctx, newEmail, s.strict); err != nil {
 		return "", "", ErrEmailRejected
 	}
-	if u.ScimExternalID != nil {
-		return "", "", ErrManagedAccount
-	}
 	err = s.conn.TenantTx(ctx, func(q *db.Queries) error {
 		identities, err := q.ListOIDCIdentities(ctx, u.ID)
 		if err != nil {

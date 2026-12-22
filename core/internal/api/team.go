@@ -82,23 +82,30 @@ func (s *teamService) CloseTeamToSCIM(
 }
 
 func (s *teamService) setSCIMOpen(ctx context.Context, id string, open bool) error {
-	team, err := s.cfg.Conn.Tenant().UpdateTeam(ctx, &db.UpdateTeamParams{TeamID: id, ScimAdoptable: &open})
-	if err != nil {
-		return err
-	}
-	audit.Set(ctx, "name", team.Name)
-	return nil
+	return s.cfg.Audit.Tx(ctx, func(q *db.Queries) error {
+		team, err := q.UpdateTeam(ctx, &db.UpdateTeamParams{TeamID: id, ScimAdoptable: &open})
+		if err != nil {
+			return err
+		}
+		audit.Set(ctx, "name", team.Name)
+		return nil
+	})
 }
 
 func (s *teamService) DeleteTeam(
 	ctx context.Context,
 	req *nokkuv1.DeleteTeamRequest,
 ) (*nokkuv1.DeleteTeamResponse, error) {
-	team, err := s.cfg.Conn.Tenant().DeleteTeam(ctx, req.GetId())
-	if err != nil {
+	if err := s.cfg.Audit.Tx(ctx, func(q *db.Queries) error {
+		team, err := q.DeleteTeam(ctx, req.GetId())
+		if err != nil {
+			return err
+		}
+		audit.Set(ctx, "name", team.Name)
+		return nil
+	}); err != nil {
 		return nil, err
 	}
-	audit.Set(ctx, "name", team.Name)
 	return &nokkuv1.DeleteTeamResponse{}, nil
 }
 
@@ -193,13 +200,14 @@ func (s *teamService) AddTeamMember(
 	ctx context.Context,
 	req *nokkuv1.AddTeamMemberRequest,
 ) (*nokkuv1.AddTeamMemberResponse, error) {
-	q := s.cfg.Conn.Tenant()
-	if err := auditMember(ctx, q, req.GetTeamId(), req.GetUserId()); err != nil {
-		return nil, err
-	}
-	if err := q.AddTeamMember(ctx, &db.AddTeamMemberParams{
-		TeamID: req.GetTeamId(),
-		UserID: req.GetUserId(),
+	if err := s.cfg.Audit.Tx(ctx, func(q *db.Queries) error {
+		if err := auditMember(ctx, q, req.GetTeamId(), req.GetUserId()); err != nil {
+			return err
+		}
+		return q.AddTeamMember(ctx, &db.AddTeamMemberParams{
+			TeamID: req.GetTeamId(),
+			UserID: req.GetUserId(),
+		})
 	}); err != nil {
 		return nil, err
 	}
@@ -210,13 +218,14 @@ func (s *teamService) RemoveTeamMember(
 	ctx context.Context,
 	req *nokkuv1.RemoveTeamMemberRequest,
 ) (*nokkuv1.RemoveTeamMemberResponse, error) {
-	q := s.cfg.Conn.Tenant()
-	if err := auditMember(ctx, q, req.GetTeamId(), req.GetUserId()); err != nil {
-		return nil, err
-	}
-	if err := q.RemoveTeamMember(ctx, &db.RemoveTeamMemberParams{
-		TeamID: req.GetTeamId(),
-		UserID: req.GetUserId(),
+	if err := s.cfg.Audit.Tx(ctx, func(q *db.Queries) error {
+		if err := auditMember(ctx, q, req.GetTeamId(), req.GetUserId()); err != nil {
+			return err
+		}
+		return q.RemoveTeamMember(ctx, &db.RemoveTeamMemberParams{
+			TeamID: req.GetTeamId(),
+			UserID: req.GetUserId(),
+		})
 	}); err != nil {
 		return nil, err
 	}

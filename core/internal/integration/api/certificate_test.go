@@ -102,7 +102,7 @@ func TestSignSSHCertificate(t *testing.T) {
 	assert.Equal(t, []string{wantPrincipal}, synced.GetPrincipals()[0].GetCertPrincipals(),
 		"the daemon must be told the principal the certificate carries")
 
-	revokeAccount(t, targetAccounts, targetID, "root", nokkuv1.SubjectKind_SUBJECT_KIND_USER, member.ID)
+	revokeAccount(t, targetAccounts, targetID, "root", member.ID)
 	_, err = sign(targetID)
 	assert.Equal(t, connect.CodePermissionDenied, connect.CodeOf(err),
 		"a revoked grant still got a certificate signed, %v", err)

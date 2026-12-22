@@ -130,7 +130,7 @@ func New(ctx context.Context, cmd *cli.Command) (*Config, error) {
 	}
 	cfg.Record = recording.New(ctx, cfg.Conn, cfg.Keyset, store, cfg.Entitlements)
 	cfg.Pool = daemon.New(ctx, cfg.Conn, cfg.Audit.Record)
-	access.Start(ctx, cfg.Conn, cfg.Audit.Append)
+	access.Start(ctx, cfg.Conn)
 
 	deps := iam.Deps{
 		Conn:    cfg.Conn,

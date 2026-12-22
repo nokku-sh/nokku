@@ -269,7 +269,7 @@ func TestOIDCFlowDisabledProvider(t *testing.T) {
 	p, err := svc.GetSSOProvider(anon(t.Context(), h.org.ws), testProviderID)
 	require.NoError(t, err)
 	p.Enabled = false
-	_, err = e.svc.PutSSOProvider(anon(t.Context(), h.org.ws), *p)
+	_, err = e.svc.PutSSOProvider(anon(t.Context(), h.org.ws), e.conn.Tenant(), *p)
 	require.NoError(t, err)
 
 	login := httptest.NewRequest(http.MethodGet, "/oidc/login?provider="+testProviderID, nil)

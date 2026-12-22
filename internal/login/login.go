@@ -54,10 +54,7 @@ func ParsePrincipal(s string) (Parts, bool) {
 	if !ok || username == "" {
 		return Parts{}, false
 	}
-	if _, err := uuid.Parse(subject); err != nil {
-		return Parts{}, false
-	}
-	if _, err := uuid.Parse(target); err != nil {
+	if !ValidID(subject) || !ValidID(target) {
 		return Parts{}, false
 	}
 	return Parts{SubjectID: subject, TargetID: target, Username: username}, true

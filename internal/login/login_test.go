@@ -84,6 +84,7 @@ func TestParsePrincipal(t *testing.T) {
 	for _, bad := range []string{
 		"", "deploy", subject + "@" + target, subject + "@" + target + ":",
 		"root@" + target + ":deploy", subject + "@host:deploy",
+		strings.ToUpper(subject) + "@" + target + ":deploy",
 	} {
 		_, ok = ParsePrincipal(bad)
 		assert.False(t, ok, "ParsePrincipal(%q) accepted", bad)

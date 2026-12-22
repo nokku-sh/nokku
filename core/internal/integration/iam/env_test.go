@@ -116,7 +116,7 @@ func (e *testEnv) user(t *testing.T, ws actor.Workspace, email string, role nokk
 func (e *testEnv) provider(t *testing.T, ws actor.Workspace, p iam.SSOProvider) {
 	t.Helper()
 	p.Enabled = true
-	_, err := e.svc.PutSSOProvider(anon(t.Context(), ws), p)
+	_, err := e.svc.PutSSOProvider(anon(t.Context(), ws), e.conn.Tenant(), p)
 	require.NoError(t, err, "store provider")
 }
 

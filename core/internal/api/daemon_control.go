@@ -59,6 +59,9 @@ type daemonControlService struct {
 
 	cfg *app.Config
 
+	// syncs has a slot for every sync that may run at once. A change on many servers brings them all here together.
+	syncs chan struct{}
+
 	uploadsMu sync.Mutex
 	uploads   map[string]int   // open uploads by daemon
 	held      map[string]int64 // bytes in core memory by workspace
@@ -66,7 +69,14 @@ type daemonControlService struct {
 }
 
 func newDaemonControlService(cfg *app.Config) *daemonControlService {
-	return &daemonControlService{Pool: cfg.Pool, cfg: cfg, uploads: map[string]int{}, held: map[string]int64{}}
+	return &daemonControlService{
+		Pool: cfg.Pool,
+		cfg:  cfg,
+		// Half the database connections, the rest stays free for people.
+		syncs:   make(chan struct{}, max(cfg.Conn.Pool.Config().MaxConns/2, 1)),
+		uploads: map[string]int{},
+		held:    map[string]int64{},
+	}
 }
 
 func (s *daemonControlService) EnrollDaemon(
@@ -131,6 +141,13 @@ func (s *daemonControlService) SyncDaemon(
 		return nil, errInternal
 	}
 
+	select {
+	case s.syncs <- struct{}{}:
+	case <-ctx.Done():
+		// The daemon's next heartbeat has it try again.
+		return nil, ctx.Err()
+	}
+	defer func() { <-s.syncs }()
 	return nokkudaemon.Sync(ctx, s.cfg.Conn, nokkudaemon.SyncInput{
 		DaemonID:    actor.DaemonIDFromContext(ctx),
 		Version:     daemonVersion(ci.RequestHeader().Get("User-Agent")),

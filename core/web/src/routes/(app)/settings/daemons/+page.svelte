@@ -12,6 +12,7 @@
 	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Select from '#lib/components/ui/select/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
+	import { Switch } from '#lib/components/ui/switch/index.js';
 	import { daemonRules, differing, ruleValue } from '#lib/daemon-rules.js';
 	import { useAutoSave } from '#lib/hooks/index.js';
 	import { durationFromMs, durationMs } from '@bufbuild/protobuf/wkt';
@@ -68,6 +69,8 @@
 		saving
 			.track(() => update.mutateAsync({ sessionIdleTimeout: durationFromMs(minutes * 60_000) }))
 			.catch(() => {});
+	const setCommandText = (auditCommandText: boolean) =>
+		saving.track(() => update.mutateAsync({ auditCommandText })).catch(() => {});
 </script>
 
 <PageHeader
@@ -110,7 +113,7 @@
 			>One value for the whole workspace. A server cannot override it.</Card.Description
 		>
 	</Card.Header>
-	<Card.Content>
+	<Card.Content class="flex flex-col gap-3">
 		<SettingRow
 			outline
 			wide
@@ -139,6 +142,23 @@
 				</Select.Root>
 			{:else}
 				<Skeleton class="h-8 w-44" />
+			{/if}
+		</SettingRow>
+		<SettingRow
+			outline
+			title="Command text in the audit log"
+			description="Off, the log says that a command ran. On, it also says which one. Commands can contain passwords, and everyone who can read the audit log sees them until the row expires."
+			for="command-text"
+		>
+			{#if ws.data}
+				<Switch
+					id="command-text"
+					checked={ws.data.settings?.auditCommandText ?? false}
+					onCheckedChange={setCommandText}
+					disabled={!can.admin || update.isPending}
+				/>
+			{:else}
+				<Skeleton class="h-5 w-9" />
 			{/if}
 		</SettingRow>
 	</Card.Content>

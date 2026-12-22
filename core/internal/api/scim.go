@@ -20,15 +20,21 @@ func (s *scimService) CreateSCIMToken(
 	ctx context.Context,
 	req *nokkuv1.CreateSCIMTokenRequest,
 ) (*nokkuv1.CreateSCIMTokenResponse, error) {
-	tok, plaintext, err := s.cfg.IAM.IssueToken(ctx, iam.TokenParams{
-		Kind:   actor.KindSCIM,
-		Method: iam.MethodSCIM,
-		Label:  req.GetLabel(),
-	})
-	if err != nil {
+	var tok *db.AccessToken
+	var plaintext string
+	if err := s.cfg.Audit.Tx(ctx, func(q *db.Queries) (err error) {
+		if tok, plaintext, err = s.cfg.IAM.IssueToken(ctx, q, iam.TokenParams{
+			Kind:   actor.KindSCIM,
+			Method: iam.MethodSCIM,
+			Label:  req.GetLabel(),
+		}); err != nil {
+			return err
+		}
+		audit.SetTarget(ctx, tok.ID)
+		return nil
+	}); err != nil {
 		return nil, err
 	}
-	audit.SetTarget(ctx, tok.ID)
 	return &nokkuv1.CreateSCIMTokenResponse{
 		Token:   &plaintext,
 		Entry:   scimTokenToProto(tok),
@@ -55,7 +61,9 @@ func (s *scimService) DeleteSCIMToken(
 	ctx context.Context,
 	req *nokkuv1.DeleteSCIMTokenRequest,
 ) (*nokkuv1.DeleteSCIMTokenResponse, error) {
-	if err := s.cfg.Conn.Tenant().DeleteSCIMToken(ctx, req.GetId()); err != nil {
+	if err := s.cfg.Audit.Tx(ctx, func(q *db.Queries) error {
+		return q.DeleteSCIMToken(ctx, req.GetId())
+	}); err != nil {
 		return nil, err
 	}
 	return &nokkuv1.DeleteSCIMTokenResponse{}, nil

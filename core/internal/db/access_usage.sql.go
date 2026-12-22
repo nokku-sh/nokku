@@ -35,12 +35,45 @@ FROM
   LEFT JOIN teams tm ON tm.id = e.team_id
   LEFT JOIN access_usage au ON au.target_id = t.id
   AND au.subject_id = e.subject_id
+WHERE
+  (
+    $1::UUID IS NULL
+    OR e.subject_id = $1::UUID
+    OR e.team_id = $1::UUID
+  )
+  AND (
+    $2::UUID IS NULL
+    OR e.target_id = $2::UUID
+  )
+  AND (
+    $3::TEXT IS NULL
+    OR e.username = $3::TEXT
+  )
+  AND (
+    $4::TEXT IS NULL
+    -- An empty tag stands for the servers without one.
+    OR (
+      $4::TEXT = ''
+      AND t.tags = '{}'
+    )
+    OR t.tags @> ARRAY[$4::TEXT]
+  )
 ORDER BY
   COALESCE(u.name, sa.name),
   t.name,
   e.username,
   COALESCE(tm.name, '')
+LIMIT
+  $5
 `
+
+type ListAccessReportParams struct {
+	SubjectID *string `json:"subjectId"`
+	TargetID  *string `json:"targetId"`
+	Username  *string `json:"username"`
+	Tag       *string `json:"tag"`
+	MaxRows   int32   `json:"maxRows"`
+}
 
 type ListAccessReportRow struct {
 	Kind       string     `json:"kind"`
@@ -58,8 +91,14 @@ type ListAccessReportRow struct {
 	Stale      bool       `json:"stale"`
 }
 
-func (q *Queries) ListAccessReport(ctx context.Context) ([]*ListAccessReportRow, error) {
-	rows, err := q.db.Query(ctx, listAccessReport)
+func (q *Queries) ListAccessReport(ctx context.Context, arg *ListAccessReportParams) ([]*ListAccessReportRow, error) {
+	rows, err := q.db.Query(ctx, listAccessReport,
+		arg.SubjectID,
+		arg.TargetID,
+		arg.Username,
+		arg.Tag,
+		arg.MaxRows,
+	)
 	if err != nil {
 		return nil, err
 	}

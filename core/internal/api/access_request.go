@@ -204,7 +204,7 @@ func (s *accessRequestService) decide(
 	caller := actor.UserIDFromContext(ctx)
 
 	var row *db.AccessRequestDetail
-	if err := s.cfg.Conn.TenantTx(ctx, func(q *db.Queries) error {
+	if err := s.cfg.Audit.Tx(ctx, func(q *db.Queries) error {
 		_, err := q.DecideAccessRequest(ctx, &db.DecideAccessRequestParams{
 			Status:    status,
 			DecidedBy: caller,
@@ -220,6 +220,10 @@ func (s *accessRequestService) decide(
 		if row, err = q.GetAccessRequest(ctx, id); err != nil {
 			return err
 		}
+		audit.SetTarget(ctx, id)
+		audit.Set(ctx, "requester_id", row.RequesterID)
+		audit.Set(ctx, "target", row.TargetName)
+		audit.Set(ctx, "username", row.Username)
 		if until := row.GrantedUntil(); until != nil {
 			return q.ExtendGrant(ctx, &db.ExtendGrantParams{
 				AccountID: row.AccountID,
@@ -232,10 +236,6 @@ func (s *accessRequestService) decide(
 		return nil, err
 	}
 
-	audit.SetTarget(ctx, id)
-	audit.Set(ctx, "requester_id", row.RequesterID)
-	audit.Set(ctx, "target", row.TargetName)
-	audit.Set(ctx, "username", row.Username)
 	if s.cfg.Email.HasSMTP() {
 		go s.notifyRequester(context.WithoutCancel(ctx), row)
 	}
@@ -276,10 +276,12 @@ func (s *accessRequestService) SetRequestableTags(
 	ctx context.Context,
 	req *nokkuv1.SetRequestableTagsRequest,
 ) (*nokkuv1.SetRequestableTagsResponse, error) {
-	if err := s.cfg.Conn.Tenant().SetRequestableTags(ctx, req.GetTags()); err != nil {
+	audit.Set(ctx, "tags", req.GetTags())
+	if err := s.cfg.Audit.Tx(ctx, func(q *db.Queries) error {
+		return q.SetRequestableTags(ctx, req.GetTags())
+	}); err != nil {
 		return nil, err
 	}
-	audit.Set(ctx, "tags", req.GetTags())
 	return &nokkuv1.SetRequestableTagsResponse{}, nil
 }
 

@@ -325,7 +325,7 @@ func seedSSOProvider(t *testing.T, conn *db.Connection, keys *kms.Keyset, ws str
 		ClientSecret: "sso-client-secret-" + uuid.New().String(),
 		Scopes:       []string{"openid", "email"},
 	}
-	_, err := providers(keys).PutSSOProvider(testenv.Pinned(t, ws), iam.SSOProvider{
+	_, err := providers(keys).PutSSOProvider(testenv.Pinned(t, ws), conn.Tenant(), iam.SSOProvider{
 		ProviderID: "okta", Name: "Okta", Enabled: true, OIDC: oidc,
 	})
 	require.NoError(t, err)

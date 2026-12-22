@@ -113,8 +113,10 @@ func (s *Service) seedProvider(ctx context.Context, p SSOProvider) error {
 	case !errors.Is(err, ErrNotFound):
 		return err
 	}
-	_, err = s.PutSSOProvider(ctx, p)
-	return err
+	return s.conn.TenantTx(ctx, func(q *db.Queries) error {
+		_, err := s.PutSSOProvider(ctx, q, p)
+		return err
+	})
 }
 
 // OwnerLink is the way back in for an owner who lost every passkey.

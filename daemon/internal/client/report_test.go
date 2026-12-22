@@ -106,9 +106,15 @@ func TestConnectionReportsWaitForTheAck(t *testing.T) {
 	}
 
 	// The SSH server spools a login and its end with no stream up.
+	const (
+		opens  = nokkuv1.ConnectionEventKind_CONNECTION_EVENT_KIND_OPEN
+		closes = nokkuv1.ConnectionEventKind_CONNECTION_EVENT_KIND_CLOSE
+	)
 	at := time.Now().Truncate(time.Second)
-	c.reports.Add(report.Event{ConnectionID: "c1", Time: at, Principal: principal("deploy"), KeyID: "key", Remote: "r"})
-	c.reports.Add(report.Event{ConnectionID: "c1", Closed: true, Time: at, Principal: principal("deploy")})
+	c.reports.Add(report.Event{
+		ConnectionID: "c1", Kind: opens, Time: at, Principal: principal("deploy"), KeyID: "key", Remote: "r",
+	})
+	c.reports.Add(report.Event{ConnectionID: "c1", Kind: closes, Time: at, Principal: principal("deploy")})
 
 	core.deaf.Store(true)
 	stop := stream()
@@ -116,8 +122,10 @@ func TestConnectionReportsWaitForTheAck(t *testing.T) {
 	require.Len(t, first.GetEvents(), 2)
 	opened, closed := first.GetEvents()[0], first.GetEvents()[1]
 	assert.Equal(t, "c1", opened.GetConnectionId())
-	assert.False(t, opened.GetClosed())
-	assert.True(t, closed.GetClosed())
+	assert.Equal(t, opens, opened.GetKind())
+	assert.Equal(t, closes, closed.GetKind())
+	assert.NotEqual(t, opened.GetId(), closed.GetId(), "the core stores one event per id")
+	firstID := opened.GetId()
 	assert.Equal(t, principal("deploy"), opened.GetPrincipal())
 	assert.Equal(t, "key", opened.GetKeyId())
 	assert.True(t, at.Equal(opened.GetTime().AsTime()))
@@ -129,11 +137,12 @@ func TestConnectionReportsWaitForTheAck(t *testing.T) {
 	defer stop()
 	again := next()
 	require.Len(t, again.GetEvents(), 2, "the next stream did not send the report again")
+	assert.Equal(t, firstID, again.GetEvents()[0].GetId(), "sent again it must be the same event")
 	require.Eventually(t, func() bool { return spooled() == 0 }, 5*time.Second, 10*time.Millisecond,
 		"an acked report stayed in the spool")
 
 	// With the stream up a login goes out at once.
-	c.reports.Add(report.Event{ConnectionID: "c2", Time: at, Principal: principal("deploy")})
+	c.reports.Add(report.Event{ConnectionID: "c2", Kind: opens, Time: at, Principal: principal("deploy")})
 	live := next()
 	require.Len(t, live.GetEvents(), 1)
 	assert.Equal(t, "c2", live.GetEvents()[0].GetConnectionId())
@@ -141,7 +150,10 @@ func TestConnectionReportsWaitForTheAck(t *testing.T) {
 
 // One event with a byte the wire refuses must not hold back every report after it.
 func TestAReportWithABadByteStillGoesOut(t *testing.T) {
-	msg := connectionReport([]report.Event{{ConnectionID: "c1", Client: "SSH-2.0-\xffbad", Remote: "r\xfe"}}, 0)
+	spool := report.Open(filepath.Join(t.TempDir(), "connections.jsonl"))
+	spool.Add(report.Event{ConnectionID: "c1", Client: "SSH-2.0-\xffbad", Remote: "r\xfe", Detail: "ls \xff"})
+	events, _ := spool.Next()
+	msg := connectionReport(events, 0)
 	_, err := proto.Marshal(msg)
 	require.NoError(t, err)
 	assert.Equal(t, "SSH-2.0-bad", msg.GetConnectionReport().GetEvents()[0].GetClientVersion())

@@ -103,7 +103,7 @@ func (s *targetAccountService) Grant(
 	if spec.GetExpiresAt() != nil {
 		expiresAt = new(spec.GetExpiresAt().AsTime())
 	}
-	err := s.cfg.Conn.TenantTx(ctx, func(q *db.Queries) error {
+	err := s.cfg.Audit.Tx(ctx, func(q *db.Queries) error {
 		servers, err := q.GrantWhere(ctx, &db.GrantWhereParams{
 			Username: spec.GetUsername(), TargetIds: spec.GetTargetIds(), Tags: spec.GetTags(),
 		})
@@ -218,7 +218,7 @@ func (s *targetAccountService) Revoke(
 	audit.SetTarget(ctx, spec.GetSubject().GetId())
 	kind := subjectKind(spec.GetSubject().GetKind())
 	plan := &nokkuv1.RevokePlan{}
-	err := s.cfg.Conn.TenantTx(ctx, func(q *db.Queries) error {
+	err := s.cfg.Audit.Tx(ctx, func(q *db.Queries) error {
 		held, err := q.RevokeWhere(ctx, &db.RevokeWhereParams{
 			SubjectKind: kind, SubjectID: spec.GetSubject().GetId(),
 			Everywhere: spec.GetAllTargets(), TargetIds: spec.GetTargetIds(), Tags: spec.GetTags(),
@@ -309,16 +309,18 @@ func (s *targetAccountService) AddTargetAccount(
 	ctx context.Context,
 	req *nokkuv1.AddTargetAccountRequest,
 ) (*nokkuv1.AddTargetAccountResponse, error) {
-	q := s.cfg.Conn.Tenant()
 	audit.Set(ctx, "username", req.GetUsername())
-	if err := auditName(ctx, q, "target", req.GetTargetId()); err != nil {
-		return nil, err
-	}
-	account, err := q.CreateTargetAccount(ctx, &db.CreateTargetAccountParams{
-		TargetID: req.GetTargetId(),
-		Username: req.GetUsername(),
-	})
-	if err != nil {
+	var account *db.TargetAccount
+	if err := s.cfg.Audit.Tx(ctx, func(q *db.Queries) (err error) {
+		if err := auditName(ctx, q, "target", req.GetTargetId()); err != nil {
+			return err
+		}
+		account, err = q.CreateTargetAccount(ctx, &db.CreateTargetAccountParams{
+			TargetID: req.GetTargetId(),
+			Username: req.GetUsername(),
+		})
+		return err
+	}); err != nil {
 		return nil, err
 	}
 
@@ -329,12 +331,13 @@ func (s *targetAccountService) RemoveTargetAccount(
 	ctx context.Context,
 	req *nokkuv1.RemoveTargetAccountRequest,
 ) (*nokkuv1.RemoveTargetAccountResponse, error) {
-	q := s.cfg.Conn.Tenant()
-	// Removing an account that is gone stays a no-op, it just has no names.
-	if err := auditAccount(ctx, q, req.GetId()); err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return nil, err
-	}
-	if err := q.DeleteTargetAccount(ctx, req.GetId()); err != nil {
+	if err := s.cfg.Audit.Tx(ctx, func(q *db.Queries) error {
+		// Removing an account that is gone stays a no-op, it just has no names.
+		if err := auditAccount(ctx, q, req.GetId()); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		return q.DeleteTargetAccount(ctx, req.GetId())
+	}); err != nil {
 		return nil, err
 	}
 

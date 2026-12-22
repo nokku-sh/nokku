@@ -48,7 +48,9 @@ WHERE
 SELECT
   *
 FROM
-  daemons;
+  daemons
+WHERE
+  target_id = ANY (@target_ids::UUID[]);
 
 -- name: GetDaemonsByIDs :many
 SELECT

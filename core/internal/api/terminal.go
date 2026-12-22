@@ -22,6 +22,7 @@ import (
 	"github.com/nokku-sh/nokku/core/internal/cache"
 	"github.com/nokku-sh/nokku/core/internal/daemon"
 	"github.com/nokku-sh/nokku/core/internal/db"
+	"github.com/nokku-sh/nokku/core/internal/iam"
 	"github.com/nokku-sh/nokku/core/internal/realip"
 	"github.com/nokku-sh/nokku/core/internal/ssh"
 )
@@ -154,6 +155,7 @@ func (t *terminalHandler) handleWebSocket(w http.ResponseWriter, r *http.Request
 	defer idle.Stop()
 
 	// An idle terminal sends nothing, so pings prove the browser is there.
+	session, _ := iam.CurrentToken(ctx)
 	go func() {
 		ticker := time.NewTicker(wsPingEvery)
 		defer ticker.Stop()
@@ -168,6 +170,15 @@ func (t *terminalHandler) handleWebSocket(w http.ResponseWriter, r *http.Request
 			pcancel()
 			if err != nil {
 				cancel()
+				return
+			}
+			signedIn, err := t.cfg.IAM.StillSignedIn(ctx, &session)
+			if err != nil {
+				logger.Warn("terminal could not check its login", "error", err)
+				continue
+			}
+			if !signedIn {
+				_ = conn.Close(websocket.StatusPolicyViolation, "you were signed out")
 				return
 			}
 		}

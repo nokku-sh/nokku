@@ -62,7 +62,7 @@ func (s *daemonService) UpdateDaemon(
 	req *nokkuv1.UpdateDaemonRequest,
 ) (*nokkuv1.UpdateDaemonResponse, error) {
 	// The row lock stops two updates writing each other's old config back.
-	if err := s.cfg.Conn.TenantTx(ctx, func(q *db.Queries) error {
+	if err := s.cfg.Audit.Tx(ctx, func(q *db.Queries) error {
 		var config *nokkuv1.DaemonConfig
 		if req.GetConfig() != nil {
 			stored, err := q.GetDaemonConfigForUpdate(ctx, req.GetId())
@@ -89,11 +89,13 @@ func (s *daemonService) ApproveDaemon(
 	ctx context.Context,
 	req *nokkuv1.ApproveDaemonRequest,
 ) (*nokkuv1.ApproveDaemonResponse, error) {
-	name, err := s.cfg.Conn.Tenant().ApproveDaemon(ctx, req.GetId())
-	if err != nil {
+	if err := s.cfg.Audit.Tx(ctx, func(q *db.Queries) error {
+		name, err := q.ApproveDaemon(ctx, req.GetId())
+		audit.Set(ctx, "name", name)
+		return err
+	}); err != nil {
 		return nil, err
 	}
-	audit.Set(ctx, "name", name)
 	return &nokkuv1.ApproveDaemonResponse{}, nil
 }
 
@@ -101,7 +103,7 @@ func (s *daemonService) SetDaemonSafeguards(
 	ctx context.Context,
 	req *nokkuv1.SetDaemonSafeguardsRequest,
 ) (*nokkuv1.SetDaemonSafeguardsResponse, error) {
-	if err := s.cfg.Conn.TenantTx(ctx, func(q *db.Queries) error {
+	if err := s.cfg.Audit.Tx(ctx, func(q *db.Queries) error {
 		// Locked like UpdateDaemon, so neither writes the other's old config back.
 		stored, err := q.GetDaemonConfigForUpdate(ctx, req.GetId())
 		if err != nil {

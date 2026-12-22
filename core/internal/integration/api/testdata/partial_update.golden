@@ -116,7 +116,7 @@ DaemonService.UpdateDaemon sets nothing: updated_at changed
 DaemonService.UpdateDaemon sets nothing: created_at kept
 DaemonService.UpdateDaemon sets nothing: last_seen_at kept
 DaemonService.UpdateDaemon sets nothing: behind_since kept
-WorkspaceService.UpdateWorkspace baseline: empty [settings.enforce_sso]
+WorkspaceService.UpdateWorkspace baseline: empty [settings.enforce_sso settings.audit_command_text]
 WorkspaceService.UpdateWorkspace sets name: slug kept
 WorkspaceService.UpdateWorkspace sets name: name changed
 WorkspaceService.UpdateWorkspace sets name: description kept
@@ -128,6 +128,7 @@ WorkspaceService.UpdateWorkspace sets name: settings.default_daemon_config.ephem
 WorkspaceService.UpdateWorkspace sets name: settings.default_daemon_config.kill_on_revoke kept
 WorkspaceService.UpdateWorkspace sets name: settings.enforce_sso kept
 WorkspaceService.UpdateWorkspace sets name: settings.session_idle_timeout kept
+WorkspaceService.UpdateWorkspace sets name: settings.audit_command_text kept
 WorkspaceService.UpdateWorkspace sets name: created_at kept
 WorkspaceService.UpdateWorkspace sets name: updated_at changed
 WorkspaceService.UpdateWorkspace sets name: requestable_tags (stored) kept
@@ -142,6 +143,7 @@ WorkspaceService.UpdateWorkspace sets description: settings.default_daemon_confi
 WorkspaceService.UpdateWorkspace sets description: settings.default_daemon_config.kill_on_revoke kept
 WorkspaceService.UpdateWorkspace sets description: settings.enforce_sso kept
 WorkspaceService.UpdateWorkspace sets description: settings.session_idle_timeout kept
+WorkspaceService.UpdateWorkspace sets description: settings.audit_command_text kept
 WorkspaceService.UpdateWorkspace sets description: created_at kept
 WorkspaceService.UpdateWorkspace sets description: updated_at changed
 WorkspaceService.UpdateWorkspace sets description: requestable_tags (stored) kept
@@ -156,10 +158,11 @@ WorkspaceService.UpdateWorkspace sets nothing: settings.default_daemon_config.ep
 WorkspaceService.UpdateWorkspace sets nothing: settings.default_daemon_config.kill_on_revoke kept
 WorkspaceService.UpdateWorkspace sets nothing: settings.enforce_sso kept
 WorkspaceService.UpdateWorkspace sets nothing: settings.session_idle_timeout kept
+WorkspaceService.UpdateWorkspace sets nothing: settings.audit_command_text kept
 WorkspaceService.UpdateWorkspace sets nothing: created_at kept
 WorkspaceService.UpdateWorkspace sets nothing: updated_at changed
 WorkspaceService.UpdateWorkspace sets nothing: requestable_tags (stored) kept
-WorkspaceService.UpdateDaemonDefaults baseline: empty [settings.enforce_sso]
+WorkspaceService.UpdateDaemonDefaults baseline: empty [settings.enforce_sso settings.audit_command_text]
 WorkspaceService.UpdateDaemonDefaults sets default_daemon_config.record_sessions: slug kept
 WorkspaceService.UpdateDaemonDefaults sets default_daemon_config.record_sessions: name kept
 WorkspaceService.UpdateDaemonDefaults sets default_daemon_config.record_sessions: description kept
@@ -171,6 +174,7 @@ WorkspaceService.UpdateDaemonDefaults sets default_daemon_config.record_sessions
 WorkspaceService.UpdateDaemonDefaults sets default_daemon_config.record_sessions: settings.default_daemon_config.kill_on_revoke kept
 WorkspaceService.UpdateDaemonDefaults sets default_daemon_config.record_sessions: settings.enforce_sso kept
 WorkspaceService.UpdateDaemonDefaults sets default_daemon_config.record_sessions: settings.session_idle_timeout kept
+WorkspaceService.UpdateDaemonDefaults sets default_daemon_config.record_sessions: settings.audit_command_text kept
 WorkspaceService.UpdateDaemonDefaults sets default_daemon_config.record_sessions: created_at kept
 WorkspaceService.UpdateDaemonDefaults sets default_daemon_config.record_sessions: updated_at changed
 WorkspaceService.UpdateDaemonDefaults sets default_daemon_config.record_sessions: requestable_tags (stored) kept
@@ -185,6 +189,7 @@ WorkspaceService.UpdateDaemonDefaults sets default_daemon_config.gateway_ports: 
 WorkspaceService.UpdateDaemonDefaults sets default_daemon_config.gateway_ports: settings.default_daemon_config.kill_on_revoke kept
 WorkspaceService.UpdateDaemonDefaults sets default_daemon_config.gateway_ports: settings.enforce_sso kept
 WorkspaceService.UpdateDaemonDefaults sets default_daemon_config.gateway_ports: settings.session_idle_timeout kept
+WorkspaceService.UpdateDaemonDefaults sets default_daemon_config.gateway_ports: settings.audit_command_text kept
 WorkspaceService.UpdateDaemonDefaults sets default_daemon_config.gateway_ports: created_at kept
 WorkspaceService.UpdateDaemonDefaults sets default_daemon_config.gateway_ports: updated_at changed
 WorkspaceService.UpdateDaemonDefaults sets default_daemon_config.gateway_ports: requestable_tags (stored) kept
@@ -199,9 +204,25 @@ WorkspaceService.UpdateDaemonDefaults sets session_idle_timeout: settings.defaul
 WorkspaceService.UpdateDaemonDefaults sets session_idle_timeout: settings.default_daemon_config.kill_on_revoke kept
 WorkspaceService.UpdateDaemonDefaults sets session_idle_timeout: settings.enforce_sso kept
 WorkspaceService.UpdateDaemonDefaults sets session_idle_timeout: settings.session_idle_timeout changed
+WorkspaceService.UpdateDaemonDefaults sets session_idle_timeout: settings.audit_command_text kept
 WorkspaceService.UpdateDaemonDefaults sets session_idle_timeout: created_at kept
 WorkspaceService.UpdateDaemonDefaults sets session_idle_timeout: updated_at changed
 WorkspaceService.UpdateDaemonDefaults sets session_idle_timeout: requestable_tags (stored) kept
+WorkspaceService.UpdateDaemonDefaults sets audit_command_text: slug kept
+WorkspaceService.UpdateDaemonDefaults sets audit_command_text: name kept
+WorkspaceService.UpdateDaemonDefaults sets audit_command_text: description kept
+WorkspaceService.UpdateDaemonDefaults sets audit_command_text: settings.default_daemon_config.record_sessions kept
+WorkspaceService.UpdateDaemonDefaults sets audit_command_text: settings.default_daemon_config.allow_forwarding kept
+WorkspaceService.UpdateDaemonDefaults sets audit_command_text: settings.default_daemon_config.allow_agent_forwarding kept
+WorkspaceService.UpdateDaemonDefaults sets audit_command_text: settings.default_daemon_config.gateway_ports kept
+WorkspaceService.UpdateDaemonDefaults sets audit_command_text: settings.default_daemon_config.ephemeral kept
+WorkspaceService.UpdateDaemonDefaults sets audit_command_text: settings.default_daemon_config.kill_on_revoke kept
+WorkspaceService.UpdateDaemonDefaults sets audit_command_text: settings.enforce_sso kept
+WorkspaceService.UpdateDaemonDefaults sets audit_command_text: settings.session_idle_timeout kept
+WorkspaceService.UpdateDaemonDefaults sets audit_command_text: settings.audit_command_text changed
+WorkspaceService.UpdateDaemonDefaults sets audit_command_text: created_at kept
+WorkspaceService.UpdateDaemonDefaults sets audit_command_text: updated_at changed
+WorkspaceService.UpdateDaemonDefaults sets audit_command_text: requestable_tags (stored) kept
 WorkspaceService.UpdateDaemonDefaults sets nothing: slug kept
 WorkspaceService.UpdateDaemonDefaults sets nothing: name kept
 WorkspaceService.UpdateDaemonDefaults sets nothing: description kept
@@ -213,6 +234,7 @@ WorkspaceService.UpdateDaemonDefaults sets nothing: settings.default_daemon_conf
 WorkspaceService.UpdateDaemonDefaults sets nothing: settings.default_daemon_config.kill_on_revoke kept
 WorkspaceService.UpdateDaemonDefaults sets nothing: settings.enforce_sso kept
 WorkspaceService.UpdateDaemonDefaults sets nothing: settings.session_idle_timeout kept
+WorkspaceService.UpdateDaemonDefaults sets nothing: settings.audit_command_text kept
 WorkspaceService.UpdateDaemonDefaults sets nothing: created_at kept
 WorkspaceService.UpdateDaemonDefaults sets nothing: updated_at changed
 WorkspaceService.UpdateDaemonDefaults sets nothing: requestable_tags (stored) kept

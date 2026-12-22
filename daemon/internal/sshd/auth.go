@@ -5,13 +5,18 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
+	"net"
 	"slices"
+	"strings"
 	"time"
+	"uuid"
 
 	"golang.org/x/crypto/ssh"
 
+	nokkuv1 "github.com/nokku-sh/nokku/gen/nokku/v1"
 	"github.com/nokku-sh/nokku/internal/login"
 
+	"github.com/nokku-sh/nokku/daemon/internal/report"
 	"github.com/nokku-sh/nokku/daemon/internal/state"
 )
 
@@ -46,6 +51,25 @@ func (a *access) trusts(wire string) bool {
 	return a.ca != "" && wire == a.ca
 }
 
+// CheckCert looks at the signature last, so signed makes every check before it pass.
+func (a *access) signed(cert *ssh.Certificate) bool {
+	if !a.trusts(string(cert.SignatureKey.Marshal())) {
+		return false
+	}
+	checker := ssh.CertChecker{
+		Clock:                    func() time.Time { return time.Unix(int64(cert.ValidAfter), 0) }, //nolint:gosec // CheckCert refuses what overflows
+		SupportedCriticalOptions: slices.Collect(maps.Keys(cert.CriticalOptions)),
+	}
+	return checker.CheckCert(firstPrincipal(cert), cert) == nil
+}
+
+func firstPrincipal(cert *ssh.Certificate) string {
+	if len(cert.ValidPrincipals) == 0 {
+		return ""
+	}
+	return cert.ValidPrincipals[0]
+}
+
 // grants is true while some account still lists the principal.
 func (a *access) grants(principal string) bool {
 	for _, allowed := range a.principals {
@@ -64,6 +88,7 @@ func (s *Server) SetAccess(sa *state.Access) {
 		syncedAt:   sa.SyncedAt,
 	}
 	a.policy.IdleTimeout = sa.IdleTimeout
+	a.policy.CommandText = sa.CommandText
 	if sa.UserCA != "" {
 		if pub, _, _, _, err := ssh.ParseAuthorizedKey([]byte(sa.UserCA)); err != nil {
 			slog.Warn("unreadable CA public key, trusting no CA", "error", err)
@@ -87,22 +112,26 @@ func (s *Server) publicKeyCallback(
 	}
 	// CheckCert skips the type, so a host cert from a shared CA could log in.
 	if cert.CertType != ssh.UserCert {
-		return nil, s.deny(conn, fmt.Errorf("sshd: certificate has type %d, want user certificate", cert.CertType))
+		return nil, s.deny(
+			conn,
+			cert,
+			fmt.Errorf("sshd: certificate has type %d, want user certificate", cert.CertType),
+		)
 	}
 
 	// One sync answers every question of this login.
 	a := s.access.Load()
 	if a.stale() {
-		return nil, s.deny(conn, errStale)
+		return nil, s.deny(conn, cert, errStale)
 	}
 	trusted := func(key ssh.PublicKey) bool { return a.trusts(string(key.Marshal())) }
 	if !trusted(cert.SignatureKey) {
-		return nil, s.deny(conn, errors.New("sshd: certificate signed by unrecognized authority"))
+		return nil, s.deny(conn, cert, errors.New("sshd: certificate signed by unrecognized authority"))
 	}
 
 	allowed := a.principals[conn.User()]
 	if len(allowed) == 0 {
-		return nil, s.deny(conn, fmt.Errorf("sshd: no access rules for user %q", conn.User()))
+		return nil, s.deny(conn, cert, fmt.Errorf("sshd: no access rules for user %q", conn.User()))
 	}
 
 	matched := ""
@@ -115,6 +144,7 @@ func (s *Server) publicKeyCallback(
 	if matched == "" {
 		return nil, s.deny(
 			conn,
+			cert,
 			fmt.Errorf("sshd: certificate principal not authorized for user %q", conn.User()),
 		)
 	}
@@ -126,7 +156,11 @@ func (s *Server) publicKeyCallback(
 		SupportedCriticalOptions: []string{"force-command", "source-address"},
 	}
 	if err := checker.CheckCert(matched, cert); err != nil {
-		return nil, s.deny(conn, err)
+		return nil, s.deny(conn, cert, err)
+	}
+	// The ssh library checks this again, but its refusal never gets to deny.
+	if sources, limited := cert.CriticalOptions["source-address"]; limited && !fromSource(conn.RemoteAddr(), sources) {
+		return nil, s.deny(conn, cert, errors.New("sshd: the certificate is not valid from this address"))
 	}
 
 	// The stack enforces CriticalOptions, the session Extensions.
@@ -148,9 +182,27 @@ func (s *Server) publicKeyCallback(
 	return perms, nil
 }
 
+func fromSource(addr net.Addr, sources string) bool {
+	tcp, ok := addr.(*net.TCPAddr)
+	if !ok {
+		return false
+	}
+	return slices.ContainsFunc(strings.Split(sources, ","), func(source string) bool {
+		if ip := net.ParseIP(source); ip != nil {
+			return ip.Equal(tcp.IP)
+		}
+		_, network, err := net.ParseCIDR(source)
+		return err == nil && network.Contains(tcp.IP)
+	})
+}
+
 // login runs after key proof. It checks the account here so nologin stops forwards too, then takes a connection
 // slot, which leave gives back.
-func (s *Server) login(conn ssh.ConnMetadata, perms *ssh.Permissions) (leave func(), err error) {
+func (s *Server) login(
+	conn ssh.ConnMetadata,
+	key ssh.PublicKey,
+	perms *ssh.Permissions,
+) (leave func(), err error) {
 	sysUser, err := s.lookupAccount(conn.User())
 	if err == nil {
 		err = loginAllowed(sysUser, s.nologinFile)
@@ -159,7 +211,8 @@ func (s *Server) login(conn ssh.ConnMetadata, perms *ssh.Permissions) (leave fun
 		leave, err = s.admit(perms.Extensions["nokku-principal"])
 	}
 	if err != nil {
-		return nil, s.deny(conn, err)
+		cert, _ := key.(*ssh.Certificate)
+		return nil, s.deny(conn, cert, err)
 	}
 	perms.ExtraData = map[any]any{accountKey: sysUser}
 
@@ -178,9 +231,23 @@ func certExt(conn *ssh.ServerConn, name string) bool {
 	return ok
 }
 
-func (s *Server) deny(conn ssh.ConnMetadata, err error) error {
+// deny tells the core only of certificates its CA signed, or anyone could write to the audit log.
+func (s *Server) deny(conn ssh.ConnMetadata, cert *ssh.Certificate, err error) error {
 	ev := connEvent(conn, eventAuthFailure)
 	ev.Error = err.Error()
 	s.emit(ev)
+	if s.reports != nil && cert != nil && s.access.Load().signed(cert) {
+		s.reports.Add(report.Event{
+			ConnectionID: uuid.NewV7().String(),
+			Kind:         nokkuv1.ConnectionEventKind_CONNECTION_EVENT_KIND_REFUSED,
+			Time:         time.Now(),
+			Principal:    firstPrincipal(cert),
+			KeyID:        cert.KeyId,
+			Remote:       ev.Remote,
+			Client:       ev.Client,
+			Detail: fmt.Sprintf("certificate presented for %q, %s",
+				ev.User, strings.TrimPrefix(ev.Error, "sshd: ")),
+		})
+	}
 	return err
 }

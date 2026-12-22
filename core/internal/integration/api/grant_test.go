@@ -395,14 +395,13 @@ func grantAccount(
 	require.EqualValues(t, 1, res.GetPlan().GetMatchedTargetCount(), "the server has no %s account", username)
 }
 
-// revokeAccount takes a subject's own grant on one account of one server.
+// revokeAccount takes a person's own grant on one account of one server.
 func revokeAccount(
-	t *testing.T, c nokkuv1connect.TargetAccountServiceClient, targetID, username string,
-	kind nokkuv1.SubjectKind, subject string,
+	t *testing.T, c nokkuv1connect.TargetAccountServiceClient, targetID, username, userID string,
 ) {
 	t.Helper()
 	_, err := c.Revoke(t.Context(), &nokkuv1.RevokeRequest{Revoke: &nokkuv1.RevokeSpec{
-		Subject:   &nokkuv1.Subject{Id: &subject, Kind: kind.Enum()},
+		Subject:   &nokkuv1.Subject{Id: &userID, Kind: nokkuv1.SubjectKind_SUBJECT_KIND_USER.Enum()},
 		TargetIds: []string{targetID},
 		Username:  &username,
 	}})

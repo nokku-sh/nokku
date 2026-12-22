@@ -146,7 +146,9 @@ func TestSyncAnswer(t *testing.T) {
 		grant(web.DaemonID, "root", db.SubjectKindServiceAccount, bot, nil)
 
 		if _, err = q.UpdateWorkspace(f.ctx, &db.UpdateWorkspaceParams{
-			Settings: &nokkuv1.WorkspaceSettings{SessionIdleTimeout: durationpb.New(10 * time.Minute)},
+			Settings: &nokkuv1.WorkspaceSettings{
+				SessionIdleTimeout: durationpb.New(10 * time.Minute), AuditCommandText: new(true),
+			},
 		}); err != nil {
 			return err
 		}
@@ -161,6 +163,7 @@ func TestSyncAnswer(t *testing.T) {
 	assert.Equal(t, "pub", res.GetUserCaPublicKey())
 	assert.Equal(t, "host-pub", res.GetHostCaPublicKey())
 	assert.Equal(t, 10*time.Minute, res.GetIdleTimeout().AsDuration(), "the workspace's idle timeout")
+	assert.True(t, res.GetCommandText())
 	got := map[string][]string{}
 	for _, p := range res.GetPrincipals() {
 		got[p.GetUsername()] = slices.Sorted(slices.Values(p.GetCertPrincipals()))
@@ -194,7 +197,7 @@ func TestSyncAnswer(t *testing.T) {
 	assert.NotEqual(t, hash, res.GetStateHash(), "a person switched off must change it")
 
 	// The pass over the workspace and a sync must agree, a poke compares the two.
-	answers, err := daemon.Answers(f.ctx, f.conn)
+	answers, err := daemon.Answers(f.ctx, f.conn, []string{web.DaemonID, db1.DaemonID, web.DaemonID})
 	require.NoError(t, err)
 	assert.Equal(t, res.GetStateHash(), answers[web.DaemonID].GetStateHash())
 	assert.Equal(t, other.GetStateHash(), answers[db1.DaemonID].GetStateHash())

@@ -80,8 +80,12 @@ func Sync(ctx context.Context, conn connection, in SyncInput) (*nokkuv1.SyncDaem
 	return res, nil
 }
 
-// Answers is what every daemon of the workspace is told, by id.
-func Answers(ctx context.Context, conn connection) (map[string]*nokkuv1.SyncDaemonResponse, error) {
+// Answers is what these daemons of the workspace are told, by id. One that no longer exists has none.
+func Answers(
+	ctx context.Context,
+	conn connection,
+	targetIDs []string,
+) (map[string]*nokkuv1.SyncDaemonResponse, error) {
 	answers := map[string]*nokkuv1.SyncDaemonResponse{}
 	err := conn.TenantTx(ctx, func(q *db.Queries) error {
 		workspace, err := q.GetWorkspace(ctx)
@@ -92,11 +96,11 @@ func Answers(ctx context.Context, conn connection) (map[string]*nokkuv1.SyncDaem
 		if err != nil {
 			return err
 		}
-		daemons, err := q.ListDaemonsForSync(ctx)
+		daemons, err := q.ListDaemonsForSync(ctx, targetIDs)
 		if err != nil {
 			return err
 		}
-		accounts, err := q.ListAccountSubjects(ctx)
+		accounts, err := q.ListAccountSubjects(ctx, targetIDs)
 		if err != nil {
 			return err
 		}
@@ -134,6 +138,9 @@ func answer(
 		// Zero is off, which is what an unset field says too.
 		if idle := settings.GetSessionIdleTimeout(); idle.AsDuration() > 0 {
 			res.IdleTimeout = idle
+		}
+		if settings.GetAuditCommandText() {
+			res.CommandText = new(true)
 		}
 		res.UserCaPublicKey = &ca.UserPublicKey
 		res.HostCaPublicKey = &ca.HostPublicKey

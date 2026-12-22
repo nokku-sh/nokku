@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"strings"
 	"time"
+	"uuid"
 
 	"connectrpc.com/connect/v2"
 	"google.golang.org/protobuf/proto"
@@ -16,6 +17,7 @@ import (
 	nokkuv1 "github.com/nokku-sh/nokku/gen/nokku/v1"
 
 	"github.com/nokku-sh/nokku/core/internal/actor"
+	"github.com/nokku-sh/nokku/core/internal/db"
 )
 
 const (
@@ -25,6 +27,8 @@ const (
 	// the minute a stream waits before it reads a row, see ListAuditLogsAfter.
 	auditWriteTimeout = 5 * time.Second
 )
+
+var errNoEvent = errors.New("audit: this call has no event")
 
 type eventKey struct{}
 
@@ -102,6 +106,35 @@ func Records(schema any) bool {
 	return !access.GetUnaudited()
 }
 
+// Tx runs a change to who gets in or what gets recorded. The change and its event commit together or not at all.
+func (s *Service) Tx(ctx context.Context, change func(*db.Queries) error) error {
+	e, ok := ctx.Value(eventKey{}).(*Event)
+	if !ok {
+		return errNoEvent
+	}
+	// A commit can land and still report an error. The failed row then brings the same id and is ignored.
+	e.ID = uuid.NewV7().String()
+	err := s.conn.TenantTx(ctx, func(q *db.Queries) error {
+		if err := change(q); err != nil || e.written {
+			return err
+		}
+		return LogTx(ctx, q, e)
+	})
+	if err == nil {
+		e.written = true
+	}
+	return err
+}
+
+// LogTx is Log inside the transaction of the change, call it last.
+func LogTx(ctx context.Context, q *db.Queries, e *Event) error {
+	if e.WorkspaceID == "" {
+		e.WorkspaceID = actor.WorkspaceIDFromContext(ctx)
+	}
+	stamp(ctx, q, e, nil)
+	return Insert(ctx, q, e)
+}
+
 // Log is for work the interceptor cannot see, like a relay opening.
 func (s *Service) Log(ctx context.Context, e *Event) {
 	if e.WorkspaceID == "" {
@@ -112,17 +145,21 @@ func (s *Service) Log(ctx context.Context, e *Event) {
 
 // Record is for sign-in flows, which have no principal yet and name the actor.
 func (s *Service) Record(ctx context.Context, e *Event) {
-	e.WorkspaceID = actor.WorkspaceIDFromContext(ctx)
-	if e.WorkspaceID == "" {
+	if actor.WorkspaceIDFromContext(ctx) == "" {
 		return
 	}
-	if meta, ok := actor.RequestMetaFromContext(ctx); ok {
-		e.IP = meta.ClientIP()
-		e.UserAgent = meta.UserAgent()
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), auditWriteTimeout)
+	defer cancel()
+	if err := RecordTx(ctx, s.conn.Tenant(), e); err != nil {
+		slog.Error("failed to write audit log", "action", e.Action, "error", err)
 	}
-	s.nameActor(ctx, e)
+}
 
-	s.write(ctx, e)
+// RecordTx is Record inside the transaction of the change, call it last.
+func RecordTx(ctx context.Context, q *db.Queries, e *Event) error {
+	e.WorkspaceID = actor.WorkspaceIDFromContext(ctx)
+	nameActor(ctx, q, e)
+	return Insert(ctx, q, e)
 }
 
 // Commit writes the event now, for what leaves no other trace, like a
@@ -130,7 +167,7 @@ func (s *Service) Record(ctx context.Context, e *Event) {
 func (s *Service) Commit(ctx context.Context) error {
 	e, ok := ctx.Value(eventKey{}).(*Event)
 	if !ok {
-		return errors.New("audit: this call has no event")
+		return errNoEvent
 	}
 	if err := s.Confirm(ctx, e); err != nil {
 		return err
@@ -141,13 +178,9 @@ func (s *Service) Commit(ctx context.Context) error {
 
 // Confirm is Log for a caller that must refuse when the row can't be written.
 func (s *Service) Confirm(ctx context.Context, e *Event) error {
-	if e.WorkspaceID == "" {
-		e.WorkspaceID = actor.WorkspaceIDFromContext(ctx)
-	}
-	s.stamp(ctx, e, nil)
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), auditWriteTimeout)
 	defer cancel()
-	return s.Append(ctx, e)
+	return LogTx(ctx, s.conn.Tenant(), e)
 }
 
 // finish skips calls with no principal or workspace, sign-in records its own.
@@ -156,19 +189,20 @@ func (s *Service) finish(ctx context.Context, e *Event, err error) {
 	if p.ID == "" || e.WorkspaceID == "" || e.written {
 		return
 	}
-	s.stamp(ctx, e, err)
-	s.write(ctx, e)
+	stamp(ctx, s.conn.Tenant(), e, err)
+	// Runs before the answer, so neither shutdown nor a hang-up loses a row.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), auditWriteTimeout)
+	defer cancel()
+	if err := Insert(ctx, s.conn.Tenant(), e); err != nil {
+		slog.Error("failed to write audit log", "action", e.Action, "error", err)
+	}
 }
 
 // A call with no principal keeps the actor the caller named.
-func (s *Service) stamp(ctx context.Context, e *Event, err error) {
+func stamp(ctx context.Context, q *db.Queries, e *Event, err error) {
 	p, _ := actor.PrincipalFromContext(ctx)
 	if p.ID != "" {
 		e.ActorID, e.ActorKind, e.ActorName = p.ID, string(p.Kind), cmp.Or(p.Email, p.Name)
-	}
-	if meta, ok := actor.RequestMetaFromContext(ctx); ok {
-		e.IP = meta.ClientIP()
-		e.UserAgent = meta.UserAgent()
 	}
 	e.OK = err == nil
 	if err != nil {
@@ -178,34 +212,25 @@ func (s *Service) stamp(ctx context.Context, e *Event, err error) {
 		e.Details["code"] = connect.CodeOf(err).String()
 	}
 
-	s.nameActor(ctx, e)
+	nameActor(ctx, q, e)
 }
 
 // nameActor fills a name the caller had no reason to load. A daemon goes by its server's.
-func (s *Service) nameActor(ctx context.Context, e *Event) {
+func nameActor(ctx context.Context, q *db.Queries, e *Event) {
 	if e.ActorName != "" || e.ActorID == "" {
 		return
 	}
 	switch actor.Kind(e.ActorKind) {
 	case actor.KindUser, actor.KindCLI:
-		if u, err := s.conn.Tenant().GetUser(ctx, e.ActorID); err == nil {
+		if u, err := q.GetUser(ctx, e.ActorID); err == nil {
 			e.ActorName = u.Email
 		}
 	case actor.KindDaemon:
-		if names, err := s.conn.Tenant().GetNames(ctx, []string{e.ActorID}); err == nil {
+		if names, err := q.GetNames(ctx, []string{e.ActorID}); err == nil {
 			e.ActorName = names[0]
 		}
 	case actor.KindServiceAccount, actor.KindSCIM:
 		// Both principals have their name already, a SCIM token goes by its label.
-	}
-}
-
-// Runs before the answer, so neither shutdown nor a hang-up loses a row.
-func (s *Service) write(ctx context.Context, e *Event) {
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), auditWriteTimeout)
-	defer cancel()
-	if err := s.Append(ctx, e); err != nil {
-		slog.Error("failed to write audit log", "action", e.Action, "error", err)
 	}
 }
 

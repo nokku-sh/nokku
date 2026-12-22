@@ -228,6 +228,8 @@ message SyncDaemonResponse {
   google.protobuf.Duration idle_timeout = 6;
   // The daemon hands it back in every heartbeat and never computes it.
   bytes state_hash = 7;
+  // Report what a command said, not only that one ran.
+  bool command_text = 8;
 }
 
 message SignHostCertificateRequest {
@@ -261,23 +263,39 @@ message ConnectResponse {
 }
 
 // A report may arrive twice, the core stores each event once.
+// No rules here. A refused message would end the stream that carries revokes, so the core drops what is malformed.
 message ConnectionReport {
-  repeated ConnectionEvent events = 1 [(buf.validate.field).repeated = {
-    min_items: 1
-    max_items: 100
-  }];
+  repeated ConnectionEvent events = 1;
   uint32 dropped_count = 2;
 }
 
+enum ConnectionEventKind {
+  CONNECTION_EVENT_KIND_UNSPECIFIED = 0;
+  CONNECTION_EVENT_KIND_OPEN = 1;
+  CONNECTION_EVENT_KIND_CLOSE = 2;
+  CONNECTION_EVENT_KIND_COMMAND = 3;
+  CONNECTION_EVENT_KIND_FILE_TRANSFER = 4;
+  CONNECTION_EVENT_KIND_FORWARD = 5;
+  CONNECTION_EVENT_KIND_REMOTE_FORWARD = 6;
+  // The certificate was presented and its signature is right. The client did not have to prove it owns it.
+  CONNECTION_EVENT_KIND_REFUSED = 7;
+  CONNECTION_EVENT_KIND_NOT_RECORDED = 8;
+  CONNECTION_EVENT_KIND_SHELL = 9;
+}
+
 message ConnectionEvent {
-  string connection_id = 1 [(buf.validate.field).string.uuid = true];
-  bool closed = 2;
+  string connection_id = 1;
+  ConnectionEventKind kind = 2;
   string principal = 3;
   string key_id = 4;
   string remote_addr = 5;
   string client_version = 6;
   bool relayed = 7;
   google.protobuf.Timestamp time = 8;
+  // One per event, a connection has many.
+  string id = 9;
+  // The command if the workspace wants it, the address of a forward, or the reason.
+  string detail = 10;
 }
 
 message ConnectionReportAck {}
