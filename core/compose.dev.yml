@@ -1,7 +1,7 @@
 # Development only. The tests start their own containers, see internal/integration/testenv.
 services:
   postgres:
-    image: docker.io/postgres:18-alpine
+    image: docker.io/postgres:19-alpine
     container_name: postgres
     command: ["postgres", "-c", "shared_preload_libraries=pg_stat_statements,auto_explain"]
     environment:
