@@ -11,7 +11,7 @@ require (
 	github.com/Microsoft/go-winio v0.6.4
 	github.com/caarlos0/env/v11 v11.4.2
 	github.com/cenkalti/backoff/v7 v7.0.3
-	github.com/coder/websocket v1.8.16
+	github.com/coder/websocket v1.8.17
 	github.com/coreos/go-oidc/v3 v3.22.0
 	github.com/descope/virtualwebauthn v1.0.5
 	github.com/elimity-com/scim v0.0.0-20261209071753-8fd06e39fd23
