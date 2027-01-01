@@ -9,11 +9,11 @@ importers:
   .:
     dependencies:
       '@fontsource-variable/manrope':
-        specifier: ^5.3.2
-        version: 5.3.2
+        specifier: ^6.0.0
+        version: 6.0.0
       '@fontsource-variable/victor-mono':
-        specifier: ^5.3.1
-        version: 5.3.1
+        specifier: ^6.0.0
+        version: 6.0.2
       '@xterm/addon-fit':
         specifier: ^0.11.0
         version: 0.11.0
@@ -204,11 +204,11 @@ packages:
   '@floating-ui/utils@0.2.12':
     resolution: {integrity: sha512-HpCo8tmWzLVad5s2d19EhAz5zqrrQ6s69qd6moPMQvkOuSwDT1YgRfWSVuc4ennqrgv3OHppiOGMQ7oC13yIww==}
 
-  '@fontsource-variable/manrope@5.3.2':
-    resolution: {integrity: sha512-j5bkPIJfdCdwLbeqxTn+/eCWEA5MYDC47nQTQI55OaXT6JfjjeHZpSkFpVsEVHaZC9DU63RITWnw0UDoro6raw==}
+  '@fontsource-variable/manrope@6.0.0':
+    resolution: {integrity: sha512-O4giCPekPifcPoOHtKctNVySRelMBhV90JWQr5hWvU/nwRndJ2vl18owMAxeGh4mn2FY2L4+nEyBKLt2wxm9nQ==}
 
-  '@fontsource-variable/victor-mono@5.3.1':
-    resolution: {integrity: sha512-qUkk7/SsiSnyy7o+y7+P3TYg5RrlaujQXcwdNd24ktZbLP6wEycyhcZ6OvHqH0pWkPkZxfTSsmxvZUcYaTj9Tw==}
+  '@fontsource-variable/victor-mono@6.0.2':
+    resolution: {integrity: sha512-OzoFXO7If0qMQwL1n9yxuYsfDeRt+9x3J3G1FRlc1ZOxC2UbUOuHamWUEv0Asqn9T4vgaopH0mMx7bkW1HXVqA==}
 
   '@humanfs/core@0.19.2':
     resolution: {integrity: sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA==}
@@ -2087,9 +2087,9 @@ snapshots:
 
   '@floating-ui/utils@0.2.12': {}
 
-  '@fontsource-variable/manrope@5.3.2': {}
+  '@fontsource-variable/manrope@6.0.0': {}
 
-  '@fontsource-variable/victor-mono@5.3.1': {}
+  '@fontsource-variable/victor-mono@6.0.2': {}
 
   '@humanfs/core@0.19.2':
     dependencies:
